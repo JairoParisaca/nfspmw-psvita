@@ -1,0 +1,8 @@
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_core.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_asset_probe.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_jdlz_test.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_bchunk_scan.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_resource_index.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/nfsmw_resource_read.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/edit_cache.dir
+/root/nfsmw_psvita/build-host/CMakeFiles/rebuild_cache.dir

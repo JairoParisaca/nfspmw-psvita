@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/nfsmw_resource_read.dir/link.d CMakeFiles/nfsmw_resource_read.dir/tools/resource_read.cpp.o -o nfsmw_resource_read  libnfsmw_core.a

@@ -1,0 +1,145 @@
+resource: PlatformCrib.BIN
+kind: GEOMETRY_STANDALONE
+size: 0xaa4460 (11158624)
+geometry_prefix_bytes: 64
+geometry_prefix: 00 40 13 80 5c a1 1f 00 00 00 00 00 00 00 00 00 01 40 13 80 20 01 00 00 02 40 13 00 90 00 00 00 00 00 00 00 00 00 00 00 1d 00 00 00 0f 00 00 00 50 6c 61 74 66 6f 72 6d 43 72 69 62 2e 62 69 6e
+embedded_strings: 1
+  PlatformCrib.bin
+geometry_chunks: 261
+  id=0x80134000 offset=0x0 size=0x1fa15c
+  id=0x80134001 offset=0x10 size=0x120
+  id=0x134002 offset=0x18 size=0x90
+  id=0x134003 offset=0xb0 size=0x78
+  id=0x80134008 offset=0x130 size=0x0
+  id=0x80134010 offset=0x138 size=0x4c0
+  id=0x134011 offset=0x140 size=0xbc
+  id=0x134012 offset=0x204 size=0x8
+  id=0x80134100 offset=0x214 size=0x3e4
+  id=0x134900 offset=0x21c size=0x3c
+  id=0x134b02 offset=0x260 size=0x70
+  id=0x134b03 offset=0x2d8 size=0x30
+  id=0x134b01 offset=0x310 size=0x2cc
+  id=0x134c02 offset=0x5e4 size=0x14
+  id=0x80134010 offset=0x600 size=0x478
+  id=0x134011 offset=0x608 size=0xb4
+  id=0x134012 offset=0x6c4 size=0x8
+  id=0x80134100 offset=0x6d4 size=0x3a4
+  id=0x134900 offset=0x6dc size=0x3c
+  id=0x134b02 offset=0x720 size=0x70
+  id=0x134b03 offset=0x798 size=0x30
+  id=0x134b01 offset=0x7d0 size=0x28c
+  id=0x134c02 offset=0xa64 size=0x14
+  id=0x80134010 offset=0xa80 size=0x478
+  id=0x134011 offset=0xa88 size=0xb4
+  id=0x134012 offset=0xb44 size=0x8
+  id=0x80134100 offset=0xb54 size=0x3a4
+  id=0x134900 offset=0xb5c size=0x3c
+  id=0x134b02 offset=0xba0 size=0x70
+  id=0x134b03 offset=0xc18 size=0x30
+  id=0x134b01 offset=0xc50 size=0x28c
+  id=0x134c02 offset=0xee4 size=0x14
+  id=0x80134010 offset=0xf00 size=0x478
+  id=0x134011 offset=0xf08 size=0xb0
+  id=0x134012 offset=0xfc0 size=0x8
+  id=0x80134100 offset=0xfd0 size=0x3a8
+  id=0x134900 offset=0xfd8 size=0x30
+  id=0x134b02 offset=0x1010 size=0x70
+  id=0x134b03 offset=0x1088 size=0x30
+  id=0x134b01 offset=0x10c0 size=0x29c
+  id=0x134c02 offset=0x1364 size=0x14
+  id=0x80134010 offset=0x1380 size=0x478
+  id=0x134011 offset=0x1388 size=0xb0
+  id=0x134012 offset=0x1440 size=0x8
+  id=0x80134100 offset=0x1450 size=0x3a8
+  id=0x134900 offset=0x1458 size=0x30
+  id=0x134b02 offset=0x1490 size=0x70
+  id=0x134b03 offset=0x1508 size=0x30
+  id=0x134b01 offset=0x1540 size=0x29c
+  id=0x134c02 offset=0x17e4 size=0x14
+  id=0x80134010 offset=0x1800 size=0x478
+  id=0x134011 offset=0x1808 size=0xb0
+  id=0x134012 offset=0x18c0 size=0x8
+  id=0x80134100 offset=0x18d0 size=0x3a8
+  id=0x134900 offset=0x18d8 size=0x30
+  id=0x134b02 offset=0x1910 size=0x70
+  id=0x134b03 offset=0x1988 size=0x30
+  id=0x134b01 offset=0x19c0 size=0x29c
+  id=0x134c02 offset=0x1c64 size=0x14
+  id=0x80134010 offset=0x1c80 size=0x478
+  id=0x134011 offset=0x1c88 size=0xb4
+  id=0x134012 offset=0x1d44 size=0x8
+  id=0x80134100 offset=0x1d54 size=0x3a4
+  id=0x134900 offset=0x1d5c size=0x3c
+geometry_tables: 55
+  REFERENCE offset=0xb8 count=15 stride=8
+  INDEX offset=0x2e0 count=24 stride=2
+  VERTEX offset=0x380 count=17 stride=36
+  INDEX offset=0x7a0 count=24 stride=2
+  VERTEX offset=0x800 count=17 stride=36
+  INDEX offset=0xc20 count=24 stride=2
+  VERTEX offset=0xc80 count=17 stride=36
+  INDEX offset=0x1090 count=24 stride=2
+  VERTEX offset=0x1100 count=17 stride=36
+  INDEX offset=0x1510 count=24 stride=2
+  VERTEX offset=0x1580 count=17 stride=36
+  INDEX offset=0x1990 count=24 stride=2
+  VERTEX offset=0x1a00 count=17 stride=36
+  INDEX offset=0x1e20 count=24 stride=2
+  VERTEX offset=0x1e80 count=17 stride=36
+  INDEX offset=0x22a0 count=24 stride=2
+  VERTEX offset=0x2300 count=17 stride=36
+  INDEX offset=0x2720 count=24 stride=2
+  VERTEX offset=0x2780 count=17 stride=36
+  INDEX offset=0x2ba0 count=24 stride=2
+  VERTEX offset=0x2c00 count=17 stride=36
+  INDEX offset=0x3020 count=24 stride=2
+  VERTEX offset=0x3080 count=17 stride=36
+  INDEX offset=0x4ce0 count=30180 stride=2
+  VERTEX offset=0x13900 count=299 stride=36
+  VERTEX offset=0x17d80 count=357 stride=36
+  VERTEX offset=0x21b80 count=128 stride=36
+  VERTEX offset=0x22e00 count=6190 stride=36
+  VERTEX offset=0x59480 count=44 stride=36
+  VERTEX offset=0x72f80 count=6 stride=36
+  VERTEX offset=0x73080 count=12985 stride=36
+  VERTEX offset=0xe5300 count=1185 stride=36
+  VERTEX offset=0xefa00 count=50 stride=36
+  VERTEX offset=0xf0180 count=16 stride=36
+  VERTEX offset=0xf3200 count=3356 stride=36
+  VERTEX offset=0x110a00 count=1430 stride=36
+  VERTEX offset=0x11d380 count=439 stride=36
+  VERTEX offset=0x121180 count=430 stride=36
+  VERTEX offset=0x124e00 count=400 stride=36
+  VERTEX offset=0x135f80 count=138 stride=36
+  VERTEX offset=0x14d880 count=1198 stride=36
+  INDEX offset=0x158728 count=28 stride=2
+  VERTEX offset=0x158780 count=10 stride=36
+  VERTEX offset=0x158900 count=12 stride=36
+  INDEX offset=0x158c70 count=144 stride=2
+  VERTEX offset=0x158e00 count=30 stride=36
+  INDEX offset=0x15a270 count=14386 stride=2
+  VERTEX offset=0x162800 count=418 stride=36
+  VERTEX offset=0x1ce780 count=338 stride=36
+  VERTEX offset=0x1d1780 count=765 stride=36
+  VERTEX offset=0x1d8380 count=439 stride=36
+  VERTEX offset=0x1dc180 count=70 stride=36
+  VERTEX offset=0x1dcb80 count=396 stride=36
+  VERTEX offset=0x1e4100 count=4 stride=36
+  VERTEX offset=0x1f8280 count=202 stride=36
+geometry_meshes: 15
+  descriptor=0x260 vertices=17@0x380 indices=24@0x2e0
+  descriptor=0x720 vertices=17@0x800 indices=24@0x7a0
+  descriptor=0xba0 vertices=17@0xc80 indices=24@0xc20
+  descriptor=0x1010 vertices=17@0x1100 indices=24@0x1090
+  descriptor=0x1490 vertices=17@0x1580 indices=24@0x1510
+  descriptor=0x1910 vertices=17@0x1a00 indices=24@0x1990
+  descriptor=0x1da0 vertices=17@0x1e80 indices=24@0x1e20
+  descriptor=0x2220 vertices=17@0x2300 indices=24@0x22a0
+  descriptor=0x26a0 vertices=17@0x2780 indices=24@0x2720
+  descriptor=0x2b20 vertices=17@0x2c00 indices=24@0x2ba0
+  descriptor=0x2fa0 vertices=17@0x3080 indices=24@0x3020
+  descriptor=0x3670 vertices=299@0x13900 indices=30180@0x4ce0
+  descriptor=0x158640 vertices=10@0x158780 indices=28@0x158728
+  descriptor=0x158bf0 vertices=30@0x158e00 indices=144@0x158c70
+  descriptor=0x1594f0 vertices=418@0x162800 indices=14386@0x15a270
+geometry_mesh_decode: vertex36_index16_mapped

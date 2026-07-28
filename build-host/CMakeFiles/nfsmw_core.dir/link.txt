@@ -1,0 +1,2 @@
+/usr/bin/ar qc libnfsmw_core.a CMakeFiles/nfsmw_core.dir/src/core/asset_formats.cpp.o CMakeFiles/nfsmw_core.dir/src/core/bchunk.cpp.o CMakeFiles/nfsmw_core.dir/src/core/jdlz.cpp.o
+/usr/bin/ranlib libnfsmw_core.a

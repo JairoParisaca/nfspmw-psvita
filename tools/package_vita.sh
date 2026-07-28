@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Creates a small VPK plus an external-data directory. The VPK contains only
+# the executable and SFO; game resources are copied to nfsmw/ for manual
+# installation at ux0:/data/nfsmw/.
+
+GAME_ROOT="${1:-}"
+BUILD_ROOT="${2:-$HOME/nfsmw-build-vita}"
+PACKAGE_ROOT="${3:-$HOME/nfsmw-vita-package}"
+COPY_MODE="${NFSMW_COPY_MODE:-minimal}"
+
+if [[ -z "$GAME_ROOT" ]]; then
+    echo "Uso: $0 <ruta-juego> [build-vita] [carpeta-salida]" >&2
+    echo "Modo completo opcional: NFSMW_COPY_MODE=all $0 <ruta-juego>" >&2
+    exit 2
+fi
+
+if [[ ! -f "$BUILD_ROOT/eboot.bin" ]]; then
+    echo "No se encontró: $BUILD_ROOT/eboot.bin" >&2
+    echo "Compila primero el objetivo Vita." >&2
+    exit 1
+fi
+
+if [[ ! -d "$GAME_ROOT" ]]; then
+    echo "No se encontró la instalación: $GAME_ROOT" >&2
+    exit 1
+fi
+
+mkdir -p "$PACKAGE_ROOT/nfsmw/GLOBAL"
+mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND"
+mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND/PLATFORMS"
+mkdir -p "$PACKAGE_ROOT/nfsmw/LANGUAGES"
+mkdir -p "$PACKAGE_ROOT/nfsmw/MOVIES"
+# Do not leave stale VP6 files from a previous package beside the converted
+# movies; runtime selection must be deterministic.
+find "$PACKAGE_ROOT/nfsmw/MOVIES" -maxdepth 1 -type f -delete
+cp -f "$BUILD_ROOT/eboot.bin" "$PACKAGE_ROOT/eboot.bin"
+
+copy_required_global() {
+    local name="$1"
+    local source="$GAME_ROOT/GLOBAL/$name"
+    if [[ ! -f "$source" ]]; then
+        echo "Falta el recurso requerido: $source" >&2
+        exit 1
+    fi
+    cp -f "$source" "$PACKAGE_ROOT/nfsmw/GLOBAL/$name"
+}
+
+copy_required_frontend() {
+    local name="$1"
+    local source="$GAME_ROOT/FRONTEND/$name"
+    if [[ ! -f "$source" ]]; then
+        echo "Falta el recurso requerido: $source" >&2
+        exit 1
+    fi
+    cp -f "$source" "$PACKAGE_ROOT/nfsmw/FRONTEND/$name"
+}
+
+copy_required_language() {
+    local name="$1"
+    local source="$GAME_ROOT/LANGUAGES/$name"
+    if [[ ! -f "$source" ]]; then
+        echo "Falta el idioma requerido: $source" >&2
+        exit 1
+    fi
+    cp -f "$source" "$PACKAGE_ROOT/nfsmw/LANGUAGES/$name"
+}
+
+copy_required_asset() {
+    local relative_path="$1"
+    local source="$GAME_ROOT/$relative_path"
+    if [[ ! -f "$source" ]]; then
+        echo "Falta el recurso requerido: $source" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/$(dirname "$relative_path")"
+    cp -f "$source" "$PACKAGE_ROOT/nfsmw/$relative_path"
+}
+
+copy_movie_candidate() {
+    local name="$1"
+    local source="$GAME_ROOT/MOVIES/$name"
+    if [[ -f "$source" ]]; then
+        cp -f "$source" "$PACKAGE_ROOT/nfsmw/MOVIES/$name"
+        return 0
+    fi
+    return 1
+}
+
+copy_preconverted_movies() {
+    local source_root="$1"
+    local copied=0
+    while IFS= read -r -d '' movie_file; do
+        local movie_name
+        movie_name="$(basename "$movie_file")"
+        cp -f "$movie_file" "$PACKAGE_ROOT/nfsmw/MOVIES/$movie_name"
+        copied=$((copied + 1))
+    done < <(find "$source_root" -maxdepth 1 -type f \
+        \( -iname '*_english_ntsc.avi' -o -iname '*_spanish_pal.avi' \) \
+        -print0)
+    if [[ "$copied" -eq 0 ]]; then
+        return 1
+    fi
+    echo "Vídeos AVI preconvertidos copiados: $copied"
+    return 0
+}
+
+convert_movie_candidate() {
+    local name="$1"
+    local source="$GAME_ROOT/MOVIES/$name"
+    local output_name="${name%.vp6}.avi"
+    local destination="$PACKAGE_ROOT/nfsmw/MOVIES/$output_name"
+    if [[ ! -f "$source" ]]; then
+        return 1
+    fi
+    if ! command -v ffmpeg >/dev/null 2>&1; then
+        echo "No se encontró ffmpeg. Es necesario convertir $name a AVI para Vita." >&2
+        echo "Instala FFmpeg en Ubuntu/WSL y vuelve a ejecutar este objetivo." >&2
+        return 2
+    fi
+    echo "Convirtiendo $name -> $output_name"
+    ffmpeg -hide_banner -loglevel error -y \
+        -i "$source" \
+        -map 0:v:0 -map 0:a? \
+        -vf "scale=960:480:flags=bicubic" \
+        -c:v mpeg4 -q:v 4 -pix_fmt yuv420p \
+      -c:a pcm_s16le -ar 48000 -ac 2 \
+        -f avi "$destination"
+}
+
+if [[ "$COPY_MODE" == "all" ]]; then
+    # Copy asset/data files while leaving the original Windows executable and
+    # DLLs out of the Vita data folder. Existing files are updated in place;
+    # nothing outside PACKAGE_ROOT is modified.
+    (
+        cd "$GAME_ROOT"
+        find . -type f \
+            ! -iname '*.exe' \
+            ! -iname '*.dll' \
+            ! -iname '*.ocx' \
+            -print0
+    ) | while IFS= read -r -d '' relative_path; do
+        relative_path="${relative_path#./}"
+        destination="$PACKAGE_ROOT/nfsmw/$relative_path"
+        mkdir -p "$(dirname "$destination")"
+        cp -f "$GAME_ROOT/$relative_path" "$destination"
+    done
+else
+    copy_required_global "GLOBALA.BUN"
+    copy_required_global "GLOBALB.BUN"
+    # These are the original frontend scene and player car used by the PC
+    # main menu. They stay outside the VPK with the rest of the legal game
+    # data and are consumed by the Vita menu renderer.
+copy_required_asset "FRONTEND/PLATFORMS/PlatformCrib.BIN"
+copy_required_asset "FRONTEND/PLATFORMS/NextGenSky.BIN"
+copy_required_asset "FRONTEND/PLATFORMS/CAR_LOT.BIN"
+copy_required_asset "FRONTEND/PLATFORMS/CAREER_SAFEHOUSE.BIN"
+copy_required_asset "FRONTEND/PLATFORMS/CUSTOMIZATION_SHOP.BIN"
+copy_required_asset "FRONTEND/PLATFORMS/CUSTOMIZATION_SHOP_BACKROOM.BIN"
+    copy_required_asset "CARS/TEXTURES.BIN"
+    copy_required_asset "CARS/BMWM3GTRE46/GEOMETRY.BIN"
+    copy_required_asset "CARS/BMWM3GTRE46/PREVINYL.BIN"
+    copy_required_asset "CARS/BMWM3GTRE46/TEXTURES.BIN"
+    copy_required_asset "CARS/BMWM3GTRE46/VINYLS.BIN"
+    copy_required_asset "GLOBAL/DYNTEX.BIN"
+    copy_required_asset "GLOBAL/attributes.bin"
+    copy_required_asset "GLOBAL/FE_ATTRIB.bin"
+copy_required_frontend "FrontB.lzc"
+copy_required_frontend "DEMO_FRONTEND.BUN"
+    copy_required_language "Spanish.bin"
+    copy_required_language "English.bin"
+    # The PC Multi16 selector works from language tables, not from the
+    # Windows executable. This Vita package intentionally keeps only the two
+    # language sets paired with the AVI collection: English and Spanish.
+    # The PC language selector writes a registry value. Vita has no PC
+    # registry, so the portable equivalent is an external one-line config.
+    # Start new packages in Spanish; the in-game selector can overwrite it.
+    printf 'Spanish\n' > "$PACKAGE_ROOT/nfsmw/language.cfg"
+    # Prefer the MPEG-4 AVI collection generated by the port pipeline. The
+    # user's previous MOVIES AVI folder contains VP60/VP6F streams (codec 91),
+    # which the VitaSDK FFmpeg build cannot decode. Keep that folder as a
+    # source only for the conversion command, never as a runtime package.
+    movie_source_root="$GAME_ROOT/MOVIES MPEG4"
+    if [[ ! -d "$movie_source_root" ]] || ! copy_preconverted_movies "$movie_source_root"; then
+        echo "Falta MOVIES MPEG4: ejecuta tools/convert_movies_mpeg4.sh antes de empaquetar." >&2
+        exit 1
+    fi
+    for required_movie in \
+        ealogo_english_ntsc.avi ealogo_spanish_pal.avi \
+        psa_english_ntsc.avi psa_spanish_pal.avi \
+        attract_movie_english_ntsc.avi attract_movie_spanish_pal.avi; do
+        if [[ ! -f "$PACKAGE_ROOT/nfsmw/MOVIES/$required_movie" ]]; then
+            echo "Falta el vídeo requerido: $required_movie" >&2
+            exit 1
+        fi
+    done
+fi
+
+vita-mksfoex \
+    -s TITLE_ID=BALA00001 \
+    -s APP_VER=01.00 \
+    "NFSMW Vita Visual Test" \
+    "$PACKAGE_ROOT/param.sfo"
+
+vita-pack-vpk \
+    -s "$PACKAGE_ROOT/param.sfo" \
+    -b "$PACKAGE_ROOT/eboot.bin" \
+    "$PACKAGE_ROOT/nfsmw_vita_visual_test.vpk"
+
+echo
+echo "Paquete creado:"
+echo "  VPK:  $PACKAGE_ROOT/nfsmw_vita_visual_test.vpk"
+echo "  Datos: $PACKAGE_ROOT/nfsmw/"
+echo
+echo "Copia el contenido de nfsmw/ a ux0:/data/nfsmw/ usando VitaShell."

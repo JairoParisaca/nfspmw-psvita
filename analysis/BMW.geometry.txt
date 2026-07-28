@@ -1,0 +1,370 @@
+resource: GEOMETRY.BIN
+kind: GEOMETRY_STANDALONE
+size: 0x1c5580 (1856896)
+geometry_prefix_bytes: 64
+geometry_prefix: 00 40 13 80 b8 e4 1b 00 00 00 00 00 00 00 00 00 01 40 13 80 f0 0c 00 00 02 40 13 00 90 00 00 00 00 00 00 00 00 00 00 00 1d 00 00 00 62 00 00 00 47 45 4f 4d 45 54 52 59 2e 42 49 4e 00 00 00 00
+embedded_strings: 1
+  GEOMETRY.BIN
+geometry_chunks: 1166
+  id=0x80134000 offset=0x0 size=0x1be4b8
+  id=0x80134001 offset=0x10 size=0xcf0
+  id=0x134002 offset=0x18 size=0x90
+  id=0x134003 offset=0xb0 size=0x310
+  id=0x134004 offset=0x3c8 size=0x930
+  id=0x80134008 offset=0xd00 size=0x0
+  id=0x80134010 offset=0xd80 size=0x3dc0
+  id=0x134011 offset=0xd88 size=0xb4
+  id=0x134012 offset=0xe44 size=0x10
+  id=0x134013 offset=0xe5c size=0x10
+  id=0x13401a offset=0xe74 size=0x1e4
+  id=0x80134100 offset=0x1060 size=0x3ae0
+  id=0x134900 offset=0x1068 size=0x30
+  id=0x134b02 offset=0x10a0 size=0xd8
+  id=0x134b03 offset=0x1180 size=0x86c
+  id=0x134b01 offset=0x19f4 size=0x3118
+  id=0x134c02 offset=0x4b14 size=0x10
+  id=0x134c02 offset=0x4b2c size=0x14
+  id=0x80134010 offset=0x4b80 size=0x2690
+  id=0x134011 offset=0x4b88 size=0xb4
+  id=0x134012 offset=0x4c44 size=0x10
+  id=0x134013 offset=0x4c5c size=0x10
+  id=0x13401a offset=0x4c74 size=0x1e4
+  id=0x80134100 offset=0x4e60 size=0x23b0
+  id=0x134900 offset=0x4e68 size=0x30
+  id=0x134b02 offset=0x4ea0 size=0xd8
+  id=0x134b03 offset=0x4f80 size=0x4c4
+  id=0x134b01 offset=0x544c size=0x1d90
+  id=0x134c02 offset=0x71e4 size=0x10
+  id=0x134c02 offset=0x71fc size=0x14
+  id=0x80134010 offset=0x7280 size=0x1b5c
+  id=0x134011 offset=0x7288 size=0xb4
+  id=0x134012 offset=0x7344 size=0x10
+  id=0x134013 offset=0x735c size=0x10
+  id=0x13401a offset=0x7374 size=0x1e4
+  id=0x80134100 offset=0x7560 size=0x187c
+  id=0x134900 offset=0x7568 size=0x30
+  id=0x134b02 offset=0x75a0 size=0xd8
+  id=0x134b03 offset=0x7680 size=0x308
+  id=0x134b01 offset=0x7990 size=0x1418
+  id=0x134c02 offset=0x8db0 size=0x10
+  id=0x134c02 offset=0x8dc8 size=0x14
+  id=0x80134010 offset=0x8e00 size=0x154c
+  id=0x134011 offset=0x8e08 size=0xb4
+  id=0x134012 offset=0x8ec4 size=0x10
+  id=0x134013 offset=0x8edc size=0x10
+  id=0x13401a offset=0x8ef4 size=0x1e4
+  id=0x80134100 offset=0x90e0 size=0x126c
+  id=0x134900 offset=0x90e8 size=0x30
+  id=0x134b02 offset=0x9120 size=0xd8
+  id=0x134b03 offset=0x9200 size=0x230
+  id=0x134b01 offset=0x9438 size=0xee0
+  id=0x134c02 offset=0xa320 size=0x10
+  id=0x134c02 offset=0xa338 size=0x14
+  id=0x80134010 offset=0xa380 size=0x4c8
+  id=0x134011 offset=0xa388 size=0xd0
+  id=0x134012 offset=0xa460 size=0x8
+  id=0x134013 offset=0xa470 size=0x8
+  id=0x80134100 offset=0xa480 size=0x3c8
+  id=0x134900 offset=0xa488 size=0x30
+  id=0x134b02 offset=0xa4c0 size=0x70
+  id=0x134b03 offset=0xa538 size=0x54
+  id=0x134b01 offset=0xa594 size=0x2a4
+  id=0x134c02 offset=0xa840 size=0x8
+geometry_tables: 197
+  REFERENCE offset=0xb8 count=98 stride=8
+  INDEX offset=0x1188 count=1078 stride=2
+  VERTEX offset=0x1a00 count=349 stride=36
+  INDEX offset=0x4f88 count=610 stride=2
+  VERTEX offset=0x5480 count=209 stride=36
+  INDEX offset=0x7688 count=388 stride=2
+  VERTEX offset=0x7a00 count=140 stride=36
+  INDEX offset=0x9208 count=280 stride=2
+  VERTEX offset=0x9480 count=104 stride=36
+  INDEX offset=0xa540 count=42 stride=2
+  VERTEX offset=0xa600 count=16 stride=36
+  INDEX offset=0xaa40 count=42 stride=2
+  VERTEX offset=0xab00 count=16 stride=36
+  INDEX offset=0xb738 count=24890 stride=2
+  VERTEX offset=0x17a00 count=9343 stride=36
+  INDEX offset=0x8de00 count=10920 stride=2
+  VERTEX offset=0x93380 count=4869 stride=36
+  INDEX offset=0xce520 count=7216 stride=2
+  VERTEX offset=0xd1e00 count=3474 stride=36
+  INDEX offset=0xfb3b0 count=3618 stride=2
+  VERTEX offset=0xfd000 count=1656 stride=36
+  INDEX offset=0x112450 count=1170 stride=2
+  VERTEX offset=0x112d80 count=610 stride=36
+  INDEX offset=0x11aec0 count=192 stride=2
+  VERTEX offset=0x11b080 count=192 stride=36
+  INDEX offset=0x11cdc0 count=192 stride=2
+  VERTEX offset=0x11cf80 count=192 stride=36
+  INDEX offset=0x11ecc0 count=192 stride=2
+  VERTEX offset=0x11ee80 count=192 stride=36
+  INDEX offset=0x120bc0 count=208 stride=2
+  VERTEX offset=0x120d80 count=207 stride=36
+  INDEX offset=0x122cc0 count=208 stride=2
+  VERTEX offset=0x122e80 count=207 stride=36
+  INDEX offset=0x124dc0 count=208 stride=2
+  VERTEX offset=0x124f80 count=207 stride=36
+  INDEX offset=0x126ec0 count=504 stride=2
+  VERTEX offset=0x127300 count=504 stride=36
+  INDEX offset=0x12bbc0 count=504 stride=2
+  VERTEX offset=0x12c000 count=504 stride=36
+  INDEX offset=0x1308c0 count=504 stride=2
+  VERTEX offset=0x130d00 count=504 stride=36
+  INDEX offset=0x1355c0 count=264 stride=2
+  VERTEX offset=0x135800 count=264 stride=36
+  INDEX offset=0x137f40 count=264 stride=2
+  VERTEX offset=0x138180 count=264 stride=36
+  INDEX offset=0x13a8c0 count=264 stride=2
+  VERTEX offset=0x13ab00 count=264 stride=36
+  INDEX offset=0x13d240 count=288 stride=2
+  VERTEX offset=0x13d500 count=288 stride=36
+  INDEX offset=0x13ffc0 count=288 stride=2
+  VERTEX offset=0x140280 count=288 stride=36
+  INDEX offset=0x142d40 count=288 stride=2
+  VERTEX offset=0x143000 count=288 stride=36
+  INDEX offset=0x145ac0 count=144 stride=2
+  VERTEX offset=0x145c00 count=144 stride=36
+  INDEX offset=0x147240 count=144 stride=2
+  VERTEX offset=0x147380 count=144 stride=36
+  INDEX offset=0x1489c0 count=144 stride=2
+  VERTEX offset=0x148b00 count=144 stride=36
+  INDEX offset=0x14a458 count=130 stride=2
+  VERTEX offset=0x14a580 count=58 stride=36
+  INDEX offset=0x14b050 count=54 stride=2
+  VERTEX offset=0x14b100 count=16 stride=36
+  INDEX offset=0x14b858 count=106 stride=2
+  VERTEX offset=0x14b980 count=50 stride=36
+  INDEX offset=0x14c350 count=54 stride=2
+  VERTEX offset=0x14c400 count=16 stride=36
+  INDEX offset=0x14c898 count=3508 stride=2
+  VERTEX offset=0x14e480 count=942 stride=36
+  INDEX offset=0x156b30 count=1704 stride=2
+  VERTEX offset=0x157900 count=473 stride=36
+  INDEX offset=0x15bdb0 count=12 stride=2
+  VERTEX offset=0x15be00 count=8 stride=36
+  INDEX offset=0x15c1a8 count=326 stride=2
+  VERTEX offset=0x15c480 count=171 stride=36
+  INDEX offset=0x15df28 count=70 stride=2
+  VERTEX offset=0x15e000 count=26 stride=36
+  INDEX offset=0x15e628 count=16 stride=2
+  VERTEX offset=0x15e680 count=8 stride=36
+  INDEX offset=0x15e9c0 count=34 stride=2
+  VERTEX offset=0x15ea80 count=13 stride=36
+  INDEX offset=0x15ee40 count=22 stride=2
+  VERTEX offset=0x15ee80 count=9 stride=36
+  INDEX offset=0x15f1c0 count=18 stride=2
+  VERTEX offset=0x15f200 count=8 stride=36
+  INDEX offset=0x15f540 count=16 stride=2
+  VERTEX offset=0x15f580 count=7 stride=36
+  INDEX offset=0x15f8c0 count=34 stride=2
+  VERTEX offset=0x15f980 count=13 stride=36
+  INDEX offset=0x15fd40 count=22 stride=2
+  VERTEX offset=0x15fd80 count=9 stride=36
+  INDEX offset=0x1600c0 count=18 stride=2
+  VERTEX offset=0x160100 count=8 stride=36
+  INDEX offset=0x160440 count=16 stride=2
+  VERTEX offset=0x160480 count=7 stride=36
+  INDEX offset=0x160a30 count=3588 stride=2
+  VERTEX offset=0x162680 count=1739 stride=36
+  INDEX offset=0x172098 count=1846 stride=2
+  VERTEX offset=0x172f80 count=889 stride=36
+  INDEX offset=0x17b148 count=748 stride=2
+  VERTEX offset=0x17b780 count=500 stride=36
+  INDEX offset=0x1801d0 count=288 stride=2
+  VERTEX offset=0x180480 count=202 stride=36
+  INDEX offset=0x1823b8 count=346 stride=2
+  VERTEX offset=0x182680 count=102 stride=36
+  INDEX offset=0x1837b8 count=172 stride=2
+  VERTEX offset=0x183980 count=58 stride=36
+  INDEX offset=0x184438 count=106 stride=2
+  VERTEX offset=0x184580 count=36 stride=36
+  INDEX offset=0x184d38 count=58 stride=2
+  VERTEX offset=0x184e00 count=20 stride=36
+  INDEX offset=0x185398 count=3512 stride=2
+  VERTEX offset=0x186f80 count=1175 stride=36
+  INDEX offset=0x1916b0 count=2178 stride=2
+  VERTEX offset=0x192800 count=790 stride=36
+  INDEX offset=0x199930 count=510 stride=2
+  VERTEX offset=0x199d80 count=181 stride=36
+  INDEX offset=0x19c430 count=292 stride=2
+  VERTEX offset=0x19c680 count=109 stride=36
+  INDEX offset=0x19dda8 count=410 stride=2
+  VERTEX offset=0x19e100 count=126 stride=36
+  INDEX offset=0x19f5a8 count=244 stride=2
+  VERTEX offset=0x19f800 count=83 stride=36
+  INDEX offset=0x1a05c0 count=52 stride=2
+  VERTEX offset=0x1a0680 count=21 stride=36
+  INDEX offset=0x1a0bc0 count=40 stride=2
+  VERTEX offset=0x1a0c80 count=17 stride=36
+  INDEX offset=0x1a1220 count=594 stride=2
+  VERTEX offset=0x1a1700 count=222 stride=36
+  INDEX offset=0x1a39a0 count=384 stride=2
+  VERTEX offset=0x1a3d00 count=145 stride=36
+  INDEX offset=0x1a5428 count=158 stride=2
+  VERTEX offset=0x1a5580 count=73 stride=36
+  INDEX offset=0x1a62a8 count=86 stride=2
+  VERTEX offset=0x1a6380 count=37 stride=36
+  INDEX offset=0x1a6ad0 count=210 stride=2
+  VERTEX offset=0x1a6c80 count=53 stride=36
+  INDEX offset=0x1a7a50 count=94 stride=2
+  VERTEX offset=0x1a7b80 count=29 stride=36
+  INDEX offset=0x1a8450 count=58 stride=2
+  VERTEX offset=0x1a8500 count=21 stride=36
+  INDEX offset=0x1a8b50 count=34 stride=2
+  VERTEX offset=0x1a8c00 count=13 stride=36
+  INDEX offset=0x1a91a0 count=322 stride=2
+  VERTEX offset=0x1a9480 count=171 stride=36
+  INDEX offset=0x1aaf28 count=70 stride=2
+  VERTEX offset=0x1ab000 count=26 stride=36
+  INDEX offset=0x1ab628 count=16 stride=2
+  VERTEX offset=0x1ab680 count=8 stride=36
+  INDEX offset=0x1aba38 count=176 stride=2
+  VERTEX offset=0x1abc00 count=59 stride=36
+  INDEX offset=0x1ac738 count=104 stride=2
+  VERTEX offset=0x1ac880 count=35 stride=36
+  INDEX offset=0x1ad038 count=74 stride=2
+  VERTEX offset=0x1ad100 count=25 stride=36
+  INDEX offset=0x1ad738 count=52 stride=2
+  VERTEX offset=0x1ad800 count=18 stride=36
+  INDEX offset=0x1add38 count=176 stride=2
+  VERTEX offset=0x1adf00 count=59 stride=36
+  INDEX offset=0x1aea38 count=104 stride=2
+  VERTEX offset=0x1aeb80 count=35 stride=36
+  INDEX offset=0x1af338 count=74 stride=2
+  VERTEX offset=0x1af400 count=25 stride=36
+  INDEX offset=0x1afa38 count=52 stride=2
+  VERTEX offset=0x1afb00 count=18 stride=36
+  INDEX offset=0x1b0028 count=328 stride=2
+  VERTEX offset=0x1b0300 count=103 stride=36
+  INDEX offset=0x1b1428 count=202 stride=2
+  VERTEX offset=0x1b1600 count=63 stride=36
+  INDEX offset=0x1b21a8 count=112 stride=2
+  VERTEX offset=0x1b2300 count=38 stride=36
+  INDEX offset=0x1b2b28 count=100 stride=2
+  VERTEX offset=0x1b2c00 count=34 stride=36
+  INDEX offset=0x1b3328 count=410 stride=2
+  VERTEX offset=0x1b3680 count=126 stride=36
+  INDEX offset=0x1b4b28 count=244 stride=2
+  VERTEX offset=0x1b4d80 count=83 stride=36
+  INDEX offset=0x1b5b40 count=52 stride=2
+  VERTEX offset=0x1b5c00 count=21 stride=36
+  INDEX offset=0x1b6140 count=40 stride=2
+  VERTEX offset=0x1b6200 count=17 stride=36
+  INDEX offset=0x1b67a0 count=594 stride=2
+  VERTEX offset=0x1b6c80 count=226 stride=36
+  INDEX offset=0x1b8fa0 count=384 stride=2
+  VERTEX offset=0x1b9300 count=145 stride=36
+  INDEX offset=0x1baa28 count=158 stride=2
+  VERTEX offset=0x1bab80 count=73 stride=36
+  INDEX offset=0x1bb8a8 count=86 stride=2
+  VERTEX offset=0x1bb980 count=37 stride=36
+  INDEX offset=0x1bc0d0 count=210 stride=2
+  VERTEX offset=0x1bc280 count=53 stride=36
+  INDEX offset=0x1bd050 count=94 stride=2
+  VERTEX offset=0x1bd180 count=29 stride=36
+  INDEX offset=0x1bda50 count=58 stride=2
+  VERTEX offset=0x1bdb00 count=21 stride=36
+  INDEX offset=0x1be150 count=34 stride=2
+  VERTEX offset=0x1be200 count=13 stride=36
+geometry_meshes: 98
+  descriptor=0x10a0 vertices=349@0x1a00 indices=1078@0x1188
+  descriptor=0x4ea0 vertices=209@0x5480 indices=610@0x4f88
+  descriptor=0x75a0 vertices=140@0x7a00 indices=388@0x7688
+  descriptor=0x9120 vertices=104@0x9480 indices=280@0x9208
+  descriptor=0xa4c0 vertices=16@0xa600 indices=42@0xa540
+  descriptor=0xa9c0 vertices=16@0xab00 indices=42@0xaa40
+  descriptor=0xb0a0 vertices=9343@0x17a00 indices=24890@0xb738
+  descriptor=0x8d8a0 vertices=4869@0x93380 indices=10920@0x8de00
+  descriptor=0xce090 vertices=3474@0xd1e00 indices=7216@0xce520
+  descriptor=0xfaff0 vertices=1656@0xfd000 indices=3618@0xfb3b0
+  descriptor=0x112230 vertices=610@0x112d80 indices=1170@0x112450
+  descriptor=0x11ae40 vertices=192@0x11b080 indices=192@0x11aec0
+  descriptor=0x11cd40 vertices=192@0x11cf80 indices=192@0x11cdc0
+  descriptor=0x11ec40 vertices=192@0x11ee80 indices=192@0x11ecc0
+  descriptor=0x120b40 vertices=207@0x120d80 indices=208@0x120bc0
+  descriptor=0x122c40 vertices=207@0x122e80 indices=208@0x122cc0
+  descriptor=0x124d40 vertices=207@0x124f80 indices=208@0x124dc0
+  descriptor=0x126e40 vertices=504@0x127300 indices=504@0x126ec0
+  descriptor=0x12bb40 vertices=504@0x12c000 indices=504@0x12bbc0
+  descriptor=0x130840 vertices=504@0x130d00 indices=504@0x1308c0
+  descriptor=0x135540 vertices=264@0x135800 indices=264@0x1355c0
+  descriptor=0x137ec0 vertices=264@0x138180 indices=264@0x137f40
+  descriptor=0x13a840 vertices=264@0x13ab00 indices=264@0x13a8c0
+  descriptor=0x13d1c0 vertices=288@0x13d500 indices=288@0x13d240
+  descriptor=0x13ff40 vertices=288@0x140280 indices=288@0x13ffc0
+  descriptor=0x142cc0 vertices=288@0x143000 indices=288@0x142d40
+  descriptor=0x145a40 vertices=144@0x145c00 indices=144@0x145ac0
+  descriptor=0x1471c0 vertices=144@0x147380 indices=144@0x147240
+  descriptor=0x148940 vertices=144@0x148b00 indices=144@0x1489c0
+  descriptor=0x14a100 vertices=58@0x14a580 indices=130@0x14a458
+  descriptor=0x14afd0 vertices=16@0x14b100 indices=54@0x14b050
+  descriptor=0x14b500 vertices=50@0x14b980 indices=106@0x14b858
+  descriptor=0x14c2d0 vertices=16@0x14c400 indices=54@0x14c350
+  descriptor=0x14c7b0 vertices=942@0x14e480 indices=3508@0x14c898
+  descriptor=0x156ab0 vertices=473@0x157900 indices=1704@0x156b30
+  descriptor=0x15bd30 vertices=8@0x15be00 indices=12@0x15bdb0
+  descriptor=0x15c0c0 vertices=171@0x15c480 indices=326@0x15c1a8
+  descriptor=0x15de40 vertices=26@0x15e000 indices=70@0x15df28
+  descriptor=0x15e540 vertices=8@0x15e680 indices=16@0x15e628
+  descriptor=0x15e940 vertices=13@0x15ea80 indices=34@0x15e9c0
+  descriptor=0x15edc0 vertices=9@0x15ee80 indices=22@0x15ee40
+  descriptor=0x15f140 vertices=8@0x15f200 indices=18@0x15f1c0
+  descriptor=0x15f4c0 vertices=7@0x15f580 indices=16@0x15f540
+  descriptor=0x15f840 vertices=13@0x15f980 indices=34@0x15f8c0
+  descriptor=0x15fcc0 vertices=9@0x15fd80 indices=22@0x15fd40
+  descriptor=0x160040 vertices=8@0x160100 indices=18@0x1600c0
+  descriptor=0x1603c0 vertices=7@0x160480 indices=16@0x160440
+  descriptor=0x160810 vertices=1739@0x162680 indices=3588@0x160a30
+  descriptor=0x171e10 vertices=889@0x172f80 indices=1846@0x172098
+  descriptor=0x17af90 vertices=500@0x17b780 indices=748@0x17b148
+  descriptor=0x180080 vertices=202@0x180480 indices=288@0x1801d0
+  descriptor=0x1822d0 vertices=102@0x182680 indices=346@0x1823b8
+  descriptor=0x1836d0 vertices=58@0x183980 indices=172@0x1837b8
+  descriptor=0x184350 vertices=36@0x184580 indices=106@0x184438
+  descriptor=0x184c50 vertices=20@0x184e00 indices=58@0x184d38
+  descriptor=0x1852b0 vertices=1175@0x186f80 indices=3512@0x185398
+  descriptor=0x191630 vertices=790@0x192800 indices=2178@0x1916b0
+  descriptor=0x1998b0 vertices=181@0x199d80 indices=510@0x199930
+  descriptor=0x19c3b0 vertices=109@0x19c680 indices=292@0x19c430
+  descriptor=0x19dcc0 vertices=126@0x19e100 indices=410@0x19dda8
+  descriptor=0x19f4c0 vertices=83@0x19f800 indices=244@0x19f5a8
+  descriptor=0x1a0540 vertices=21@0x1a0680 indices=52@0x1a05c0
+  descriptor=0x1a0b40 vertices=17@0x1a0c80 indices=40@0x1a0bc0
+  descriptor=0x1a10d0 vertices=222@0x1a1700 indices=594@0x1a1220
+  descriptor=0x1a3850 vertices=145@0x1a3d00 indices=384@0x1a39a0
+  descriptor=0x1a5340 vertices=73@0x1a5580 indices=158@0x1a5428
+  descriptor=0x1a61c0 vertices=37@0x1a6380 indices=86@0x1a62a8
+  descriptor=0x1a6a50 vertices=53@0x1a6c80 indices=210@0x1a6ad0
+  descriptor=0x1a79d0 vertices=29@0x1a7b80 indices=94@0x1a7a50
+  descriptor=0x1a83d0 vertices=21@0x1a8500 indices=58@0x1a8450
+  descriptor=0x1a8ad0 vertices=13@0x1a8c00 indices=34@0x1a8b50
+  descriptor=0x1a9050 vertices=171@0x1a9480 indices=322@0x1a91a0
+  descriptor=0x1aae40 vertices=26@0x1ab000 indices=70@0x1aaf28
+  descriptor=0x1ab540 vertices=8@0x1ab680 indices=16@0x1ab628
+  descriptor=0x1ab950 vertices=59@0x1abc00 indices=176@0x1aba38
+  descriptor=0x1ac650 vertices=35@0x1ac880 indices=104@0x1ac738
+  descriptor=0x1acf50 vertices=25@0x1ad100 indices=74@0x1ad038
+  descriptor=0x1ad650 vertices=18@0x1ad800 indices=52@0x1ad738
+  descriptor=0x1adc50 vertices=59@0x1adf00 indices=176@0x1add38
+  descriptor=0x1ae950 vertices=35@0x1aeb80 indices=104@0x1aea38
+  descriptor=0x1af250 vertices=25@0x1af400 indices=74@0x1af338
+  descriptor=0x1af950 vertices=18@0x1afb00 indices=52@0x1afa38
+  descriptor=0x1aff40 vertices=103@0x1b0300 indices=328@0x1b0028
+  descriptor=0x1b1340 vertices=63@0x1b1600 indices=202@0x1b1428
+  descriptor=0x1b20c0 vertices=38@0x1b2300 indices=112@0x1b21a8
+  descriptor=0x1b2a40 vertices=34@0x1b2c00 indices=100@0x1b2b28
+  descriptor=0x1b3240 vertices=126@0x1b3680 indices=410@0x1b3328
+  descriptor=0x1b4a40 vertices=83@0x1b4d80 indices=244@0x1b4b28
+  descriptor=0x1b5ac0 vertices=21@0x1b5c00 indices=52@0x1b5b40
+  descriptor=0x1b60c0 vertices=17@0x1b6200 indices=40@0x1b6140
+  descriptor=0x1b6650 vertices=226@0x1b6c80 indices=594@0x1b67a0
+  descriptor=0x1b8e50 vertices=145@0x1b9300 indices=384@0x1b8fa0
+  descriptor=0x1ba940 vertices=73@0x1bab80 indices=158@0x1baa28
+  descriptor=0x1bb7c0 vertices=37@0x1bb980 indices=86@0x1bb8a8
+  descriptor=0x1bc050 vertices=53@0x1bc280 indices=210@0x1bc0d0
+  descriptor=0x1bcfd0 vertices=29@0x1bd180 indices=94@0x1bd050
+  descriptor=0x1bd9d0 vertices=21@0x1bdb00 indices=58@0x1bda50
+  descriptor=0x1be0d0 vertices=13@0x1be200 indices=34@0x1be150
+geometry_mesh_decode: vertex36_index16_mapped

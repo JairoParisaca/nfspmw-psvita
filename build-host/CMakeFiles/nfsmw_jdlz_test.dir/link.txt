@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/nfsmw_jdlz_test.dir/link.d CMakeFiles/nfsmw_jdlz_test.dir/tools/jdlz_test.cpp.o -o nfsmw_jdlz_test  libnfsmw_core.a

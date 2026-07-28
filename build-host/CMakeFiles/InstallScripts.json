@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/root/nfsmw_psvita/build-host/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

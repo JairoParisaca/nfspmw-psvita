@@ -1,0 +1,7 @@
+build/
+out/
+*.elf
+*.self
+*.vpk
+*.velf
+

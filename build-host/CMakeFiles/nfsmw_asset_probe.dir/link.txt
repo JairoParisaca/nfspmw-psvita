@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/nfsmw_asset_probe.dir/link.d CMakeFiles/nfsmw_asset_probe.dir/tools/asset_probe.cpp.o -o nfsmw_asset_probe  libnfsmw_core.a

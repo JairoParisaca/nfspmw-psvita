@@ -1,0 +1,2 @@
+NFSMW Vita file I/O probe
+This file confirms app0:/data access before game resources are streamed.

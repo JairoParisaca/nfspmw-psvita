@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/nfsmw_bchunk_scan.dir/link.d CMakeFiles/nfsmw_bchunk_scan.dir/tools/bchunk_scan.cpp.o -o nfsmw_bchunk_scan  libnfsmw_core.a
