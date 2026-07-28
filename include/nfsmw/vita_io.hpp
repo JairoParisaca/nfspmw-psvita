@@ -113,6 +113,11 @@ struct FngObject {
     std::uint32_t if_value = 0;
     std::uint32_t world_object_index = 0xffffffffu;
     bool has_text = false;
+    // Raw FEng Sb value. Its semantics are not assumed here: in the
+    // extracted MainMenu.fng it is a small selector (for example 0x0f or
+    // 0x18), not a verified language-table hash.
+    bool has_sb = false;
+    std::uint32_t sb_value = 0;
     bool has_rect = false;
     bool has_if = false;
     bool visible_candidate = true;
@@ -299,8 +304,9 @@ FontMetricsProbe read_font_metrics(const char* path, const char* font_name);
 // required for the frontend screen; it does not load the complete game.
 FngUiSummary read_main_menu_fng();
 
-// Loads any named FNG from FrontB.lzc and reconstructs its object and MsgR
-// receiver table. The caller owns only the returned bounded summary.
+// Loads any named extracted FNG from FRONTEND/fng/ when the optional folder is
+// packaged, then falls back to the same FNG inside FrontB.lzc. Reconstructs
+// its object and MsgR receiver table; the caller owns only the bounded summary.
 FngUiSummary read_frontend_fng(const char* fng_name);
 
 // Writes a bounded, human-readable map for the supplied FNG summaries. The

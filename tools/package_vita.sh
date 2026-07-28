@@ -29,6 +29,7 @@ fi
 
 mkdir -p "$PACKAGE_ROOT/nfsmw/GLOBAL"
 mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND"
+mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND/fng"
 mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND/PLATFORMS"
 mkdir -p "$PACKAGE_ROOT/nfsmw/LANGUAGES"
 mkdir -p "$PACKAGE_ROOT/nfsmw/MOVIES"
@@ -76,6 +77,21 @@ copy_required_asset() {
     fi
     mkdir -p "$PACKAGE_ROOT/nfsmw/$(dirname "$relative_path")"
     cp -f "$source" "$PACKAGE_ROOT/nfsmw/$relative_path"
+}
+
+copy_optional_extracted_frontend() {
+    local source_root="$GAME_ROOT/nfsmw-frontend-probe/frontb/fng"
+    if [[ ! -d "$source_root" ]]; then
+        return 0
+    fi
+    local copied=0
+    while IFS= read -r -d '' fng_file; do
+        cp -f "$fng_file" "$PACKAGE_ROOT/nfsmw/FRONTEND/fng/$(basename "$fng_file")"
+        copied=$((copied + 1))
+    done < <(find "$source_root" -maxdepth 1 -type f -iname '*.fng' -print0)
+    if [[ "$copied" -gt 0 ]]; then
+        echo "FNG originales extraídos copiados: $copied"
+    fi
 }
 
 copy_movie_candidate() {
@@ -196,6 +212,10 @@ copy_required_frontend "DEMO_FRONTEND.BUN"
         fi
     done
 fi
+
+# Prefer the host-extracted FEn files when the probe output is present. The
+# Vita reader still falls back to FrontB.lzc, so this remains optional.
+copy_optional_extracted_frontend
 
 vita-mksfoex \
     -s TITLE_ID=BALA00001 \

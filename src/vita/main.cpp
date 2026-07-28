@@ -51,6 +51,12 @@ constexpr std::size_t kFrontendAssetPixelCapacity = 512 * 512;
 // The display API accepts a 32-bit A8B8G8R8 framebuffer. Keeping this buffer
 // static and 256-byte aligned makes it suitable for the Vita display service.
 alignas(256) std::uint32_t framebuffer[kScreenPitch * kScreenHeight];
+// The original crib and BMW are rendered once into this scene layer.  The
+// geometry buffer is intentionally reused between PlatformCrib.BIN and the
+// BMW GEOMETRY.BIN, so keeping the composed framebuffer avoids reopening and
+// reparsing both original files on every menu redraw.
+alignas(256) std::uint32_t crib_scene_pixels[kScreenPitch * kScreenHeight];
+bool crib_scene_layer_ready = false;
 alignas(256) std::uint32_t mw_logo_pixels[512 * 128];
 alignas(256) std::uint32_t frontend_logo_pixels[512 * 128];
 alignas(256) std::uint32_t ea_pixels[64 * 32];
@@ -534,7 +540,7 @@ std::size_t world_padding_11_length(const std::uint8_t* data,
 
 bool world_descriptor_flags(std::uint32_t flags) {
     return flags == 0x00004000u || flags == 0x00224000u ||
-           flags == 0x002a4000u;
+           flags == 0x002a4000u || flags == 0x00004180u;
 }
 
 void add_menu_car_mesh(MenuCarScene& scene, const MenuCarMesh& mesh) {
@@ -1191,6 +1197,29 @@ nfsmw::vita::TpkTextureProbe read_named_world_texture(
     }
     result = nfsmw::vita::read_world_texture(
         world_path, tpk_name, pixels, pixel_capacity);
+    if (result.read_ok) {
+        return result;
+    }
+    // Console world TPKs commonly namespace material records with RACE_;
+    // PlatformCrib is the first asset where this was visible in the binary.
+    // Try the original namespaced records before declaring a material absent.
+    const char* prefixes[] = {"RACE_", "E_"};
+    const std::size_t length = std::strlen(tpk_name);
+    for (const char* prefix : prefixes) {
+        char namespaced_name[64]{};
+        const std::size_t prefix_length = std::strlen(prefix);
+        if (length + prefix_length + 1u >= sizeof(namespaced_name)) {
+            continue;
+        }
+        std::memcpy(namespaced_name, prefix, prefix_length);
+        std::memcpy(namespaced_name + prefix_length, tpk_name,
+                    length + 1u);
+        result = nfsmw::vita::read_world_texture(
+            world_path, namespaced_name, pixels, pixel_capacity);
+        if (result.read_ok) {
+            return result;
+        }
+    }
     return result;
 }
 
@@ -2046,6 +2075,31 @@ void draw_body_text(const char* text, unsigned left, unsigned top,
     }
 }
 
+void draw_original_fng_labels(const nfsmw::vita::FngUiSummary& fng) {
+    // This is deliberately a literal FEng pass: the string, transform and
+    // visibility candidate all come from the extracted FNG object. It is a
+    // useful first renderer for the original resource and does not invent a
+    // replacement menu. Scrp/FI state selection will later narrow this pass
+    // to the active branch instead of drawing all static label candidates.
+    const std::uint32_t color = display_rgba(236, 236, 236, 255);
+    for (std::size_t index = 0; index < fng.object_count; ++index) {
+        const nfsmw::vita::FngObject& object = fng.objects[index];
+        if (object.type != 2u || !object.has_text ||
+            object.text[0] == '\0' || !object.has_world_position ||
+            !object.visible_candidate) {
+            continue;
+        }
+        const int x = static_cast<int>(std::lround(object.canvas_x));
+        const int y = static_cast<int>(std::lround(object.canvas_y));
+        if (x < 0 || x >= static_cast<int>(kLogicalWidth) ||
+            y < 0 || y >= static_cast<int>(kLogicalHeight)) {
+            continue;
+        }
+        draw_body_text(object.text, static_cast<unsigned>(x),
+                       static_cast<unsigned>(y), 1u, color);
+    }
+}
+
 void draw_title_text(const char* text, unsigned left, unsigned top,
                      unsigned scale, std::uint32_t color) {
     if (active_title_font != nullptr && active_title_font_pixels != nullptr &&
@@ -2259,6 +2313,8 @@ void draw_fng_tree(const nfsmw::vita::FngUiSummary& fng,
     (void)base_poly_pixels_local;
     (void)base_stripe;
     (void)base_stripe_pixels_local;
+
+    draw_original_fng_labels(fng);
     return;
 
     // MainMenu.fng contains several nested states (statistics, dialogs and
@@ -2411,7 +2467,13 @@ void draw_scene_screen(bool active, bool bun_ok, bool frontend_ok,
     // Stream the original crib platform and BMW M3 GTR E46 geometry behind
     // the FEng panels. The scene uses bounded software passes for Vita3K;
     // the source meshes are original game assets, not hand-drawn substitutes.
-    if (show_world_scene) {
+    const bool use_crib_scene_layer = screen == FrontendScreen::MainMenu ||
+                                      screen == FrontendScreen::PressStart;
+    const bool restore_crib_scene_layer = use_crib_scene_layer &&
+                                          crib_scene_layer_ready;
+    if (restore_crib_scene_layer) {
+        std::memcpy(framebuffer, crib_scene_pixels, sizeof(framebuffer));
+    } else if (show_world_scene) {
         if (screen == FrontendScreen::QuickRace) {
             draw_menu_world("FRONTEND/PLATFORMS/CAR_LOT.BIN", "SKY",
                             "CONCRETEFLOOR");
@@ -2422,6 +2484,10 @@ void draw_scene_screen(bool active, bool bun_ok, bool frontend_ok,
         } else {
             draw_menu_platform();
             draw_menu_car();
+        }
+        if (use_crib_scene_layer) {
+            std::memcpy(crib_scene_pixels, framebuffer, sizeof(framebuffer));
+            crib_scene_layer_ready = true;
         }
     }
 
@@ -2540,6 +2606,15 @@ int main(int, char**) {
             "BasePoly.tga", base_poly_pixels,
             sizeof(base_poly_pixels) / sizeof(base_poly_pixels[0]));
     }
+    // BasePoly is stored in the original GlobalMessageTextures.tpk
+    // (GLOBALA record 4), not in FrontB.lzc. The FNG only carries the
+    // resource name, so keep the lookup data-driven but use the original
+    // BUN/TPK that owns that name.
+    if (!base_poly.texture_ok && globala_found) {
+        base_poly = nfsmw::vita::read_global_texture(
+            globala_path, 0, 4, base_poly_pixels,
+            sizeof(base_poly_pixels) / sizeof(base_poly_pixels[0]));
+    }
     nfsmw::vita::TpkTextureProbe base_stripe =
         nfsmw::vita::read_frontend_texture(
             "BaseStripe", base_stripe_pixels,
@@ -2547,6 +2622,12 @@ int main(int, char**) {
     if (!base_stripe.texture_ok) {
         base_stripe = nfsmw::vita::read_frontend_texture(
             "BaseStripe.tga", base_stripe_pixels,
+            sizeof(base_stripe_pixels) / sizeof(base_stripe_pixels[0]));
+    }
+    // BaseStripe belongs to GlobalTextures.tpk in GLOBALB (record 27).
+    if (!base_stripe.texture_ok && globalb_found) {
+        base_stripe = nfsmw::vita::read_global_texture(
+            globalb_path, 0, 27, base_stripe_pixels,
             sizeof(base_stripe_pixels) / sizeof(base_stripe_pixels[0]));
     }
     // FrontB's decorative assets are part of the original MainMenu tree.

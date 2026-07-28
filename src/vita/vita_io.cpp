@@ -33,14 +33,22 @@ constexpr std::size_t kFrontendExpandedCapacity = 7 * 1024 * 1024;
 constexpr std::size_t kFrontendFngCapacity = 128 * 1024;
 constexpr std::size_t kLanguageCapacity = 256 * 1024;
 constexpr std::size_t kFngSadBytes = 72;
-constexpr std::size_t kStandaloneTpkRecordSize = 0x7c;
-constexpr std::size_t kStandaloneTpkNameOffset = 0x10;
-constexpr std::size_t kStandaloneTpkImageOffset = 0x34;
-constexpr std::size_t kStandaloneTpkImageSizeOffset = 0x44;
-constexpr std::size_t kStandaloneTpkWidthOffset = 0x48;
-constexpr std::size_t kStandaloneTpkHeightOffset = 0x4a;
+// PlatformCrib's embedded Global\\Art\\Car_Select\\PlatformCrib.tpk uses
+// the same field offsets as the ordinary TPK records, but its records are
+// padded to 0x80 bytes. Treating them as 0x7c-byte records shifted the name
+// and dimension fields after a few entries; the reader then reported values
+// such as 2570x8 and attempted to decode invalid payload ranges.
+constexpr std::size_t kStandaloneTpkRecordSize = 0x80;
+constexpr std::size_t kStandaloneTpkNameOffset = 0x0c;
+constexpr std::size_t kStandaloneTpkImageOffset = 0x30;
+constexpr std::size_t kStandaloneTpkImageSizeOffset = 0x38;
+constexpr std::size_t kStandaloneTpkWidthOffset = 0x44;
+constexpr std::size_t kStandaloneTpkHeightOffset = 0x46;
 constexpr std::size_t kStandaloneTpkMaxMetadata = 128 * 1024;
-constexpr std::size_t kStandaloneTpkMaxImage = 1024 * 1024;
+// Console TPK image_size includes mip levels. A 1024x1024 DXT3 base level is
+// 1 MiB, while the complete mip chain used by PlatformCrib/FLOOR1 is about
+// 1.33 MiB. Keep the full record so the decoder can consume the base level.
+constexpr std::size_t kStandaloneTpkMaxImage = 2 * 1024 * 1024;
 // CarTemplateTextures_BMWM3GTRE46.tpk is stored as a JDLZ-compressed payload
 // inside TEXTURES.BIN. Keep a bounded scratch pair for that resource so the
 // normal BUN reader can also decode the vehicle's real base texture.
@@ -146,6 +154,26 @@ bool bytes_match(const std::uint8_t* data, std::size_t size,
         return false;
     }
     return std::memcmp(data + offset, text, length) == 0;
+}
+
+bool ascii_equal_ignore_case(const char* left, const char* right) {
+    if (left == nullptr || right == nullptr) {
+        return false;
+    }
+    while (*left != '\0' && *right != '\0') {
+        char left_value = *left++;
+        char right_value = *right++;
+        if (left_value >= 'A' && left_value <= 'Z') {
+            left_value = static_cast<char>(left_value - 'A' + 'a');
+        }
+        if (right_value >= 'A' && right_value <= 'Z') {
+            right_value = static_cast<char>(right_value - 'A' + 'a');
+        }
+        if (left_value != right_value) {
+            return false;
+        }
+    }
+    return *left == '\0' && *right == '\0';
 }
 
 bool decompress_jdlz_buffer(const std::uint8_t* input,
@@ -639,6 +667,13 @@ void parse_fng_object(const std::uint8_t* data, std::size_t payload,
             // complete meaning is selected by the active Scrp/FI state;
             // retaining the raw If value avoids hiding objects prematurely.
             object.visible_candidate = object.if_value != 0;
+        } else if (field_at(data, payload, end, offset, "Sb", size) &&
+                   size >= 4) {
+            // Preserve the raw selector. The extracted FNG shows small Sb
+            // values, so interpreting it as a localization hash here would
+            // silently bind labels to the wrong Spanish.bin entries.
+            object.sb_value = read_u32_le(data + offset + 4);
+            object.has_sb = true;
         } else if (field_at(data, payload, end, offset, "St", size)) {
             object.has_text = read_utf16_text(
                 data + offset + 4, size, object.text, sizeof(object.text));
@@ -2010,7 +2045,7 @@ TpkTextureProbe read_frontend_texture(const char* texture_name,
                 }
                 name[i] = static_cast<char>(value);
             }
-            if (std::strcmp(name, texture_name) != 0) {
+            if (!ascii_equal_ignore_case(name, texture_name)) {
                 continue;
             }
 
@@ -2140,108 +2175,121 @@ TpkTextureProbe read_world_texture(const char* world_path,
         embedded_offset += kHeaderSize + size;
     }
 
-    ChunkHeader root;
-    ChunkHeader manifest;
-    ChunkHeader payload;
-    ChunkHeader texture_info;
-    ChunkHeader payload_data;
-    const bool found =
-        find_chunk_in_range(file, file_size, embedded_offset, file_size,
-                            kBpack, root) &&
-        find_chunk_in_range(file, file_size, root.offset + kHeaderSize,
-                            root.end, kManifest, manifest) &&
-        find_chunk_in_range(file, file_size, root.offset + kHeaderSize,
-                            root.end, kPayload, payload) &&
-        find_chunk_in_range(file, file_size, manifest.offset + kHeaderSize,
-                            manifest.end, kTpkTextureInfo, texture_info) &&
-        find_chunk_in_range(file, file_size, payload.offset + kHeaderSize,
-                            payload.end, kPayloadData, payload_data);
-    if (!found || texture_info.size == 0 ||
-        texture_info.size > kStandaloneTpkMaxMetadata ||
-        payload_data.size == 0) {
-        sceIoClose(file);
-        return result;
-    }
-    if (!read_exact_at(file, texture_info.offset + kHeaderSize,
-                       platform_tpk_metadata, texture_info.size)) {
-        sceIoClose(file);
-        return result;
-    }
-
-    const std::size_t record_count =
-        texture_info.size / kStandaloneTpkRecordSize;
+    // A world BIN can contain several sibling BPACKs. The first one is often
+    // the large environment atlas, while the requested scene texture may be
+    // stored in a later BPACK. The previous reader inspected only the first
+    // root, so PlatformCrib loaded its geometry but always reported missing
+    // INDUSTRIAL_SCENE/FLOOR1 textures.
+    std::uint64_t search_offset = embedded_offset;
     const std::size_t requested_name_length = std::strlen(texture_name);
-    for (std::size_t index = 0; index < record_count; ++index) {
-        const std::size_t record = index * kStandaloneTpkRecordSize;
-        char name[25]{};
-        for (std::size_t i = 0; i + 1 < sizeof(name); ++i) {
-            const std::uint8_t value =
-                platform_tpk_metadata[record + kStandaloneTpkNameOffset + i];
-            if (value == 0 || value < 0x20u || value > 0x7eu) {
-                break;
-            }
-            name[i] = static_cast<char>(value);
+    while (search_offset + kHeaderSize <= file_size) {
+        ChunkHeader root;
+        if (!find_chunk_in_range(file, file_size, search_offset, file_size,
+                                 kBpack, root)) {
+            break;
         }
-        if (requested_name_length != std::strlen(name) ||
-            std::strcmp(name, texture_name) != 0) {
+
+        ChunkHeader manifest;
+        ChunkHeader payload;
+        ChunkHeader texture_info;
+        ChunkHeader payload_data;
+        const bool found =
+            find_chunk_in_range(file, file_size, root.offset + kHeaderSize,
+                                root.end, kManifest, manifest) &&
+            find_chunk_in_range(file, file_size, root.offset + kHeaderSize,
+                                root.end, kPayload, payload) &&
+            find_chunk_in_range(file, file_size, manifest.offset + kHeaderSize,
+                                manifest.end, kTpkTextureInfo, texture_info) &&
+            find_chunk_in_range(file, file_size, payload.offset + kHeaderSize,
+                                payload.end, kPayloadData, payload_data);
+        if (!found || texture_info.size == 0 ||
+            texture_info.size > kStandaloneTpkMaxMetadata ||
+            payload_data.size == 0) {
+            search_offset = root.end;
+            continue;
+        }
+        if (!read_exact_at(file, texture_info.offset + kHeaderSize,
+                           platform_tpk_metadata, texture_info.size)) {
+            search_offset = root.end;
             continue;
         }
 
-        const std::uint8_t* metadata = platform_tpk_metadata + record;
-        result.read_ok = true;
-        result.metadata_ok = true;
-        result.texture_count = static_cast<std::uint32_t>(record_count);
-        result.texture_index = static_cast<std::uint32_t>(index);
-        std::memcpy(result.name, name, sizeof(result.name));
-        result.image_offset = read_u32_le(
-            metadata + kStandaloneTpkImageOffset);
-        result.image_size = read_u32_le(
-            metadata + kStandaloneTpkImageSizeOffset);
-        result.base_image_size = result.image_size;
-        result.width = read_u16_le(metadata + kStandaloneTpkWidthOffset);
-        result.height = read_u16_le(metadata + kStandaloneTpkHeightOffset);
-        // Infer the block width from the exact payload size. Some console
-        // records use 0x24 while others use a compact 0x08/0x22 code; the
-        // dimensions and image size are the stable discriminators: DXT1 is
-        // 8 bytes per 4x4 block and DXT3 is 16 bytes per block.
-        const std::uint64_t block_count =
-            static_cast<std::uint64_t>((result.width + 3u) / 4u) *
-            ((result.height + 3u) / 4u);
-        const std::uint64_t dxt1_size = block_count * 8u;
-        // Corregido: Leer el byte de compresión en 0x4a, no los mipmaps en 0x4e
-        const std::uint8_t console_format = metadata[kTpkCompressionOffset];
-        result.compression = result.image_size > dxt1_size ||
-                             console_format == 0x24u
-            ? 0x33545844u : 0x31545844u;
-        result.mipmap_levels = metadata[kTpkMipMapOffset];
+        const std::size_t record_count =
+            texture_info.size / kStandaloneTpkRecordSize;
+        for (std::size_t index = 0; index < record_count; ++index) {
+            const std::size_t record = index * kStandaloneTpkRecordSize;
+            char name[25]{};
+            for (std::size_t i = 0; i + 1 < sizeof(name); ++i) {
+                const std::uint8_t value =
+                    platform_tpk_metadata[record + kStandaloneTpkNameOffset + i];
+                if (value == 0 || value < 0x20u || value > 0x7eu) {
+                    break;
+                }
+                name[i] = static_cast<char>(value);
+            }
+            if (requested_name_length != std::strlen(name) ||
+                std::strcmp(name, texture_name) != 0) {
+                continue;
+            }
 
-        const std::uint64_t payload_begin = payload_data.offset + kHeaderSize;
-        const std::uint64_t image_end =
-            static_cast<std::uint64_t>(result.image_offset) +
-            static_cast<std::uint64_t>(result.image_size);
-        const std::uint64_t bytes_per_block = result.compression == 0x33545844u
-            ? 16u : 8u;
-        const std::uint64_t expected_blocks =
-            static_cast<std::uint64_t>((result.width + 3u) / 4u) *
-            ((result.height + 3u) / 4u) * bytes_per_block;
-        if (result.width == 0 || result.height == 0 ||
-            image_end > payload_data.size ||
-            result.image_size > kStandaloneTpkMaxImage ||
-            expected_blocks > result.image_size ||
-            static_cast<std::uint64_t>(result.width) * result.height >
-                pixel_capacity ||
-            !read_exact_at(file, payload_begin + result.image_offset,
-                           platform_tpk_image, result.image_size)) {
-            break;
+            const std::uint8_t* metadata = platform_tpk_metadata + record;
+            result.read_ok = true;
+            result.metadata_ok = true;
+            result.texture_count = static_cast<std::uint32_t>(record_count);
+            result.texture_index = static_cast<std::uint32_t>(index);
+            std::memcpy(result.name, name, sizeof(result.name));
+            result.image_offset = read_u32_le(
+                metadata + kStandaloneTpkImageOffset);
+            result.image_size = read_u32_le(
+                metadata + kStandaloneTpkImageSizeOffset);
+            result.base_image_size = result.image_size;
+            result.width = read_u16_le(metadata + kStandaloneTpkWidthOffset);
+            result.height = read_u16_le(metadata + kStandaloneTpkHeightOffset);
+            // Infer DXT1/DXT3 from the dimensions, payload size and the
+            // console compression byte. DXT1 uses 8 bytes per 4x4 block;
+            // DXT3 uses 16 bytes per block.
+            const std::uint64_t block_count =
+                static_cast<std::uint64_t>((result.width + 3u) / 4u) *
+                ((result.height + 3u) / 4u);
+            const std::uint64_t dxt1_size = block_count * 8u;
+            const std::uint8_t console_format =
+                metadata[kTpkCompressionOffset];
+            result.compression = result.image_size > dxt1_size ||
+                                 console_format == 0x24u
+                ? 0x33545844u : 0x31545844u;
+            result.mipmap_levels = metadata[kTpkMipMapOffset];
+
+            const std::uint64_t payload_begin =
+                payload_data.offset + kHeaderSize;
+            const std::uint64_t image_end =
+                static_cast<std::uint64_t>(result.image_offset) +
+                static_cast<std::uint64_t>(result.image_size);
+            const std::uint64_t bytes_per_block =
+                result.compression == 0x33545844u ? 16u : 8u;
+            const std::uint64_t expected_blocks =
+                static_cast<std::uint64_t>((result.width + 3u) / 4u) *
+                ((result.height + 3u) / 4u) * bytes_per_block;
+            if (result.width == 0 || result.height == 0 ||
+                image_end > payload_data.size ||
+                result.image_size > kStandaloneTpkMaxImage ||
+                expected_blocks > result.image_size ||
+                static_cast<std::uint64_t>(result.width) * result.height >
+                    pixel_capacity ||
+                !read_exact_at(file, payload_begin + result.image_offset,
+                               platform_tpk_image, result.image_size)) {
+                break;
+            }
+            result.texture_ok = result.compression == 0x33545844u
+                ? decode_dxt3_memory(platform_tpk_image, result.image_size,
+                                     result.width, result.height, pixels,
+                                     pixel_capacity)
+                : decode_dxt1_memory(platform_tpk_image, result.image_size,
+                                     result.width, result.height, pixels,
+                                     pixel_capacity);
+            sceIoClose(file);
+            return result;
         }
-        result.texture_ok = result.compression == 0x33545844u
-            ? decode_dxt3_memory(platform_tpk_image, result.image_size,
-                                 result.width, result.height, pixels,
-                                 pixel_capacity)
-            : decode_dxt1_memory(platform_tpk_image, result.image_size,
-                                 result.width, result.height, pixels,
-                                 pixel_capacity);
-        break;
+        search_offset = root.end;
     }
     sceIoClose(file);
     return result;
@@ -2250,8 +2298,35 @@ TpkTextureProbe read_world_texture(const char* world_path,
 TpkTextureProbe read_platform_texture(const char* texture_name,
                                       std::uint32_t* pixels,
                                       std::size_t pixel_capacity) {
-    return read_world_texture("FRONTEND/PLATFORMS/PlatformCrib.BIN",
-                              texture_name, pixels, pixel_capacity);
+    TpkTextureProbe result = read_world_texture(
+        "FRONTEND/PLATFORMS/PlatformCrib.BIN", texture_name, pixels,
+        pixel_capacity);
+    if (result.read_ok || texture_name == nullptr || texture_name[0] == '\0') {
+        return result;
+    }
+
+    // Geometry material names omit the TPK namespace. PlatformCrib stores
+    // these records as RACE_FLOOR1 and RACE_INDUSTRIAL_SCENE; keep E_ as a
+    // compatibility fallback for other game revisions.
+    const char* prefixes[] = {"RACE_", "E_"};
+    const std::size_t length = std::strlen(texture_name);
+    for (const char* prefix : prefixes) {
+        char prefixed_name[64]{};
+        const std::size_t prefix_length = std::strlen(prefix);
+        if (length + prefix_length + 1u >= sizeof(prefixed_name)) {
+            continue;
+        }
+        std::memcpy(prefixed_name, prefix, prefix_length);
+        std::memcpy(prefixed_name + prefix_length, texture_name,
+                    length + 1u);
+        result = read_world_texture(
+            "FRONTEND/PLATFORMS/PlatformCrib.BIN", prefixed_name, pixels,
+            pixel_capacity);
+        if (result.read_ok) {
+            return result;
+        }
+    }
+    return result;
 }
 
 FontMetricsProbe read_font_metrics(const char* path, const char* font_name) {
@@ -2399,11 +2474,66 @@ FontMetricsProbe read_font_metrics(const char* path, const char* font_name) {
     return result;
 }
 
+bool read_frontend_fng_file(const char* path, const char* fng_name,
+                            FngUiSummary& result) {
+    if (path == nullptr || fng_name == nullptr) {
+        return false;
+    }
+    const SceUID file = sceIoOpen(path, SCE_O_RDONLY, 0);
+    if (file < 0) {
+        return false;
+    }
+    const SceOff file_end = sceIoLseek(file, 0, SCE_SEEK_END);
+    if (file_end <= 0 ||
+        static_cast<std::uint64_t>(file_end) > kFrontendFngCapacity) {
+        sceIoClose(file);
+        return false;
+    }
+    const std::size_t fng_size = static_cast<std::size_t>(file_end);
+    FngUiSummary parsed;
+    if (!read_exact_at(file, 0, frontend_fng, fng_size) ||
+        !parse_fng(frontend_fng, fng_size, parsed)) {
+        sceIoClose(file);
+        return false;
+    }
+    sceIoClose(file);
+    parsed.read_ok = true;
+    parsed.decompressed_bytes = static_cast<std::uint32_t>(fng_size);
+    std::strncpy(parsed.fng_name, fng_name,
+                 sizeof(parsed.fng_name) - 1);
+    parsed.fng_name[sizeof(parsed.fng_name) - 1] = '\0';
+    result = parsed;
+    return true;
+}
+
 FngUiSummary read_frontend_fng(const char* fng_name) {
     FngUiSummary result;
     if (fng_name == nullptr || fng_name[0] == '\0') {
         return result;
     }
+
+    // The host extraction keeps the original FEn bytes intact and is much
+    // cheaper at runtime than inflating the 6.7 MiB FrontB package once per
+    // screen. Packaging places those files under FRONTEND/fng/; FrontB.lzc
+    // remains the fallback for installations that only contain the original
+    // game files.
+    char extracted_relative[128]{};
+    const int extracted_length = std::snprintf(
+        extracted_relative, sizeof(extracted_relative), "FRONTEND/fng/%s",
+        fng_name);
+    if (extracted_length > 0 &&
+        static_cast<std::size_t>(extracted_length) <
+            sizeof(extracted_relative)) {
+        char extracted_path[160]{};
+        if (resolve_data_path(extracted_relative, extracted_path,
+                              sizeof(extracted_path)) &&
+            read_frontend_fng_file(extracted_path, fng_name, result)) {
+            std::printf("[nfsmw-fng-source] %s <- extracted FRONTEND/fng/%s\n",
+                        fng_name, fng_name);
+            return result;
+        }
+    }
+
     char frontend_path[128]{};
     if (!resolve_data_path("FRONTEND/FrontB.lzc", frontend_path,
                            sizeof(frontend_path))) {
