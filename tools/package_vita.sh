@@ -9,6 +9,21 @@ GAME_ROOT="${1:-}"
 BUILD_ROOT="${2:-$HOME/nfsmw-build-vita}"
 PACKAGE_ROOT="${3:-$HOME/nfsmw-vita-package}"
 COPY_MODE="${NFSMW_COPY_MODE:-minimal}"
+MENU_VEHICLE="${NFSMW_MENU_VEHICLE:-BMWM3GTRE46}"
+
+# CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
+# vita-mksfoex/vita-pack-vpk by name. Make the package step use the same SDK
+# selected by the caller instead of depending on a previously configured PATH.
+if [[ -n "${VITASDK:-}" && -d "$VITASDK/bin" ]]; then
+    export PATH="$VITASDK/bin:$PATH"
+fi
+
+for vita_tool in vita-mksfoex vita-pack-vpk; do
+    if ! command -v "$vita_tool" >/dev/null 2>&1; then
+        echo "No se encontró $vita_tool. Define VITASDK y verifica que exista: \$VITASDK/bin/$vita_tool" >&2
+        exit 1
+    fi
+done
 
 if [[ -z "$GAME_ROOT" ]]; then
     echo "Uso: $0 <ruta-juego> [build-vita] [carpeta-salida]" >&2
@@ -175,10 +190,10 @@ copy_required_asset "FRONTEND/PLATFORMS/CAREER_SAFEHOUSE.BIN"
 copy_required_asset "FRONTEND/PLATFORMS/CUSTOMIZATION_SHOP.BIN"
 copy_required_asset "FRONTEND/PLATFORMS/CUSTOMIZATION_SHOP_BACKROOM.BIN"
     copy_required_asset "CARS/TEXTURES.BIN"
-    copy_required_asset "CARS/BMWM3GTRE46/GEOMETRY.BIN"
-    copy_required_asset "CARS/BMWM3GTRE46/PREVINYL.BIN"
-    copy_required_asset "CARS/BMWM3GTRE46/TEXTURES.BIN"
-    copy_required_asset "CARS/BMWM3GTRE46/VINYLS.BIN"
+    copy_required_asset "CARS/$MENU_VEHICLE/GEOMETRY.BIN"
+    copy_required_asset "CARS/$MENU_VEHICLE/PREVINYL.BIN"
+    copy_required_asset "CARS/$MENU_VEHICLE/TEXTURES.BIN"
+    copy_required_asset "CARS/$MENU_VEHICLE/VINYLS.BIN"
     copy_required_asset "GLOBAL/DYNTEX.BIN"
     copy_required_asset "GLOBAL/attributes.bin"
     copy_required_asset "GLOBAL/FE_ATTRIB.bin"

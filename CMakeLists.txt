@@ -8,15 +8,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(BUILD_VITA)
     include("${VITASDK}/share/vita.cmake" REQUIRED)
+    set(NFSMW_MENU_VEHICLE "BMWM3GTRE46" CACHE STRING
+        "Vehicle directory used by the original frontend showroom")
 
     add_executable(nfsmw_vita
         src/vita/main.cpp
+        src/vita/menu_asset_paths.cpp
         src/vita/vita_io.cpp
         src/vita/vita_video.cpp
     )
 
     target_include_directories(nfsmw_vita PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+
+    target_compile_definitions(nfsmw_vita PRIVATE
+        NFSMW_MENU_VEHICLE_DIRECTORY=\"${NFSMW_MENU_VEHICLE}\"
     )
 
     # VitaSDK ships FFmpeg as ARM static archives rather than Vita module
@@ -65,6 +72,7 @@ if(BUILD_VITA)
         add_custom_target(nfsmw_vita_package
             COMMAND ${CMAKE_COMMAND} -E env
                 "NFSMW_COPY_MODE=${NFSMW_COPY_MODE}"
+                "NFSMW_MENU_VEHICLE=${NFSMW_MENU_VEHICLE}"
                 bash
                 "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_vita.sh"
                 "${NFSMW_GAME_ROOT}"

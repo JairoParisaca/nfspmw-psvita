@@ -272,6 +272,15 @@ TpkTextureProbe read_global_texture(const char* bun_path,
                                     std::uint32_t* pixels,
                                     std::size_t pixel_capacity);
 
+// Reads one texture from a vehicle TEXTURES.BIN. Vehicle texture bundles use
+// a sequence of independently JDLZ-compressed TPK records rather than the
+// BUN index used by GLOBALB.BUN. If preferred_name is non-empty, that name is
+// selected when present; otherwise the first valid original texture is used.
+TpkTextureProbe read_vehicle_texture(const char* path,
+                                     const char* preferred_name,
+                                     std::uint32_t* pixels,
+                                     std::size_t pixel_capacity);
+
 // Reads a named DXT texture from the FrontEndTextures.tpk bChunk embedded in
 // the decompressed FrontB.lzc. This is used for the original FEng font atlases
 // instead of replacing them with a hand-drawn bitmap font.

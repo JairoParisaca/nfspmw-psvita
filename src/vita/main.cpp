@@ -12,6 +12,7 @@
 #include <initializer_list>
 
 #include "nfsmw/vita_io.hpp"
+#include "nfsmw/menu_asset_paths.hpp"
 #include "nfsmw/vita_video.hpp"
 
 namespace {
@@ -42,9 +43,13 @@ constexpr int kAudioBufferFrames = 1024;
 // PlatformCrib.BIN is a standalone scene of about 10.6 MiB; the same buffer
 // is reused for the platform and BMW so the Vita does not keep two copies.
 constexpr std::size_t kMenuCarGeometryCapacity = 12 * 1024 * 1024;
-constexpr unsigned kMaxMenuCarMeshes = 64;
+// GEOMETRY.BIN is made of several original LOD/material blocks. 64 was
+// enough for the first probe but silently truncated later car parts.
+constexpr unsigned kMaxMenuCarMeshes = 256;
+constexpr unsigned kMaxMenuWorldMeshes = 96;
 constexpr unsigned kMaxMenuCarTriangles = 18000;
 constexpr unsigned kMaxPlatformMaterialTextures = 8;
+constexpr unsigned kMaxVehicleMaterialTextures = 8;
 constexpr unsigned kFrontendAssetCount = 12;
 constexpr std::size_t kFrontendAssetPixelCapacity = 512 * 512;
 
@@ -72,6 +77,11 @@ alignas(256) std::uint32_t platform_floor_pixels[1024 * 1024];
 alignas(256) std::uint32_t platform_material_pixels[
     kMaxPlatformMaterialTextures][1024 * 1024];
 alignas(256) std::uint32_t car_texture_pixels[1024 * 1024];
+// Vehicle meshes reference several original material textures (BODY, MISC,
+// INTERIOR, BADGING, etc.). Keep the cache generic so another vehicle can be
+// selected later without adding a renderer or a texture table per car.
+alignas(256) std::uint32_t vehicle_material_pixels[
+    kMaxVehicleMaterialTextures][1024 * 1024];
 // The small FrontB decorations are kept decoded so the menu can reuse them
 // every frame without rescanning/decompressing the frontend archive.
 alignas(256) std::uint32_t frontend_asset_pixels[
@@ -91,11 +101,16 @@ nfsmw::vita::TpkTextureProbe frontend_asset_probes[kFrontendAssetCount]{};
 nfsmw::vita::TpkTextureProbe platform_texture;
 nfsmw::vita::TpkTextureProbe platform_floor_texture;
 nfsmw::vita::TpkTextureProbe car_texture;
+nfsmw::vita::MenuVehicleAssetPaths menu_vehicle_paths;
 char active_world_path[128] =
     "FRONTEND/PLATFORMS/PlatformCrib.BIN";
 const nfsmw::vita::TpkTextureProbe* active_geometry_texture = nullptr;
 const std::uint32_t* active_geometry_texture_pixels = nullptr;
 bool active_geometry_uses_platform_materials = false;
+bool active_geometry_uses_vehicle_materials = false;
+char active_vehicle_texture_path[128]{};
+
+void reset_vehicle_material_cache();
 
 const char* kFrontendAssetNames[kFrontendAssetCount] = {
     "PC_key_1.tga", "PC_key_Q.tga", "Splatter_01.tga", "GRAF_04.tga",
@@ -129,6 +144,16 @@ struct MenuCarScene {
 };
 
 MenuCarScene menu_car_scene;
+#ifndef NFSMW_MENU_VEHICLE_DIRECTORY
+#define NFSMW_MENU_VEHICLE_DIRECTORY "BMWM3GTRE46"
+#endif
+constexpr char kMenuVehicleDirectory[] = NFSMW_MENU_VEHICLE_DIRECTORY;
+
+bool ensure_menu_vehicle_paths() {
+    return menu_vehicle_paths.geometry[0] != '\0' ||
+           nfsmw::vita::make_menu_vehicle_asset_paths(
+               kMenuVehicleDirectory, menu_vehicle_paths);
+}
 
 unsigned logical_x(unsigned value) {
     return kViewportLeft + (value * kViewportWidth) / kLogicalWidth;
@@ -1111,57 +1136,37 @@ bool load_menu_geometry_scene(const char* relative_path) {
 
 bool load_menu_car_scene() {
     menu_car_scene = MenuCarScene{};
-    return load_menu_geometry_scene("CARS/BMWM3GTRE46/GEOMETRY.BIN");
-}
-
-bool car_texture_name_matches(const char* name) {
-    if (name == nullptr) {
+    if (!ensure_menu_vehicle_paths()) {
         return false;
     }
-    return std::strstr(name, "BMW") != nullptr ||
-           std::strstr(name, "bmw") != nullptr ||
-           std::strstr(name, "M3") != nullptr;
+    return load_menu_geometry_scene(menu_vehicle_paths.geometry);
 }
 
 void load_menu_car_texture() {
     car_texture = nfsmw::vita::TpkTextureProbe{};
+    active_vehicle_texture_path[0] = '\0';
+    reset_vehicle_material_cache();
+    if (!ensure_menu_vehicle_paths()) {
+        return;
+    }
     char path[128]{};
-    if (!nfsmw::vita::resolve_data_path(
-            "CARS/BMWM3GTRE46/TEXTURES.BIN", path, sizeof(path))) {
+    if (!nfsmw::vita::resolve_data_path(menu_vehicle_paths.textures, path,
+                                        sizeof(path))) {
         return;
     }
+    std::strncpy(active_vehicle_texture_path, path,
+                 sizeof(active_vehicle_texture_path) - 1u);
+    active_vehicle_texture_path[sizeof(active_vehicle_texture_path) - 1u] =
+        '\0';
 
-    // TEXTURES.BIN contains one TPK resource.  Probe the first record first,
-    // then walk the bounded table until the BMW skin is found.  Re-reading
-    // record zero on failure restores its decoded pixels after the probes.
-    const nfsmw::vita::TpkTextureProbe first = nfsmw::vita::read_global_texture(
-        path, 0, 0, car_texture_pixels,
+    // Vehicle TEXTURES.BIN is not a GLOBALB.BUN index. It contains one
+    // independently compressed original texture per JDLZ stream. Prefer the
+    // generic MISC/body-like material for the showroom, with a safe fallback
+    // to the first valid original texture for vehicles that name it
+    // differently.
+    car_texture = nfsmw::vita::read_vehicle_texture(
+        path, "MISC", car_texture_pixels,
         sizeof(car_texture_pixels) / sizeof(car_texture_pixels[0]));
-    if (!first.metadata_ok) {
-        return;
-    }
-    if (first.texture_ok && car_texture_name_matches(first.name)) {
-        car_texture = first;
-        return;
-    }
-    const std::uint32_t texture_count = first.texture_count < 64u
-        ? first.texture_count : 64u;
-    for (std::uint32_t index = 1; index < texture_count; ++index) {
-        const nfsmw::vita::TpkTextureProbe candidate =
-            nfsmw::vita::read_global_texture(
-                path, 0, index, car_texture_pixels,
-                sizeof(car_texture_pixels) / sizeof(car_texture_pixels[0]));
-        if (candidate.metadata_ok && candidate.texture_ok &&
-            car_texture_name_matches(candidate.name)) {
-            car_texture = candidate;
-            return;
-        }
-    }
-
-    // Do not substitute an unrelated texture when the material name cannot
-    // be resolved. Leave the original resource unloaded so the Vita3K log
-    // exposes the actual mapping failure.
-    car_texture = nfsmw::vita::TpkTextureProbe{};
 }
 
 bool build_platform_tpk_name(const char* material_name, char* destination,
@@ -1200,10 +1205,10 @@ nfsmw::vita::TpkTextureProbe read_named_world_texture(
     if (result.read_ok) {
         return result;
     }
-    // Console world TPKs commonly namespace material records with RACE_;
-    // PlatformCrib is the first asset where this was visible in the binary.
-    // Try the original namespaced records before declaring a material absent.
-    const char* prefixes[] = {"RACE_", "E_"};
+    // Console world TPKs commonly namespace material records with QRACE_;
+    // PlatformCrib stores QRACE_FLOOR1 and QRACE_INDUSTRIAL_SCENE. Try the
+    // original namespaced records before declaring a material absent.
+    const char* prefixes[] = {"QRACE_", "RACE_", "E_"};
     const std::size_t length = std::strlen(tpk_name);
     for (const char* prefix : prefixes) {
         char namespaced_name[64]{};
@@ -1274,6 +1279,65 @@ void activate_platform_material(const MenuCarMesh& mesh) {
     if (free_slot->loaded) {
         active_geometry_texture = &free_slot->probe;
         active_geometry_texture_pixels = platform_material_pixels[slot_index];
+    }
+}
+
+struct VehicleMaterialTexture {
+    bool attempted = false;
+    bool loaded = false;
+    char material_name[25]{};
+    nfsmw::vita::TpkTextureProbe probe;
+};
+
+VehicleMaterialTexture vehicle_material_cache[kMaxVehicleMaterialTextures]{};
+
+void reset_vehicle_material_cache() {
+    for (unsigned index = 0; index < kMaxVehicleMaterialTextures; ++index) {
+        vehicle_material_cache[index] = VehicleMaterialTexture{};
+    }
+}
+
+void activate_vehicle_material(const MenuCarMesh& mesh) {
+    if (!active_geometry_uses_vehicle_materials ||
+        mesh.material_name[0] == '\0' || active_vehicle_texture_path[0] == '\0') {
+        return;
+    }
+
+    VehicleMaterialTexture* free_slot = nullptr;
+    for (unsigned slot_index = 0;
+         slot_index < kMaxVehicleMaterialTextures; ++slot_index) {
+        VehicleMaterialTexture& slot = vehicle_material_cache[slot_index];
+        if (slot.attempted &&
+            std::strcmp(slot.material_name, mesh.material_name) == 0) {
+            if (slot.loaded && slot.probe.texture_ok) {
+                active_geometry_texture = &slot.probe;
+                active_geometry_texture_pixels =
+                    vehicle_material_pixels[slot_index];
+            }
+            return;
+        }
+        if (!slot.attempted && free_slot == nullptr) {
+            free_slot = &slot;
+        }
+    }
+    if (free_slot == nullptr) {
+        return;
+    }
+
+    const unsigned slot_index = static_cast<unsigned>(
+        free_slot - vehicle_material_cache);
+    free_slot->attempted = true;
+    std::memcpy(free_slot->material_name, mesh.material_name,
+                sizeof(free_slot->material_name));
+    free_slot->probe = nfsmw::vita::read_vehicle_texture(
+        active_vehicle_texture_path, mesh.material_name,
+        vehicle_material_pixels[slot_index],
+        sizeof(vehicle_material_pixels[slot_index]) /
+            sizeof(vehicle_material_pixels[slot_index][0]));
+    free_slot->loaded = free_slot->probe.texture_ok;
+    if (free_slot->loaded) {
+        active_geometry_texture = &free_slot->probe;
+        active_geometry_texture_pixels = vehicle_material_pixels[slot_index];
     }
 }
 
@@ -1415,7 +1479,13 @@ unsigned draw_menu_geometry_scene(float logical_center_x, float logical_base_y,
     // pass treated Y as up and therefore rendered the BMW almost from above,
     // exposing mainly its roof.  X/Y form the ground plane; Z is height.
     const float horizontal = std::sqrt(span_x * span_x + span_y * span_y);
-    float scale = horizontal > 10.0f ? target_width / horizontal : 0.15f;
+    // The BMW coordinates are small world units (roughly 2.8 x 1.5 x 0.43),
+    // not logical pixels. Using a fixed 0.15 scale for spans below ten made
+    // the complete car sub-pixel sized, which is why the loader reported a
+    // valid geometry but rasterized zero visible triangles. Fit every finite
+    // model to the requested logical width; only use the small fallback for
+    // a genuinely degenerate bounds box.
+    float scale = horizontal > 0.01f ? target_width / horizontal : 0.15f;
     if (span_z * scale > target_height && span_z > 0.01f) {
         scale = target_height / span_z;
     }
@@ -1442,13 +1512,27 @@ unsigned draw_menu_geometry_scene(float logical_center_x, float logical_base_y,
                                    triangle_budget >= 3;
          ++mesh_index) {
         const MenuCarMesh& mesh = menu_car_scene.meshes[mesh_index];
-        if (mesh.vertex_count < 16 || mesh.index_count < 48) {
+        // Small submeshes are real car parts (wheels, mirrors, badges and
+        // trim). The previous 16/48 cutoff removed most of them before the
+        // rasterizer even saw them.
+        if (mesh.vertex_count < 3 || mesh.index_count < 3) {
             continue;
         }
         if (++rendered_meshes > max_meshes) {
             break;
         }
-        activate_platform_material(mesh);
+        if (active_geometry_uses_platform_materials) {
+            activate_platform_material(mesh);
+        } else if (active_geometry_uses_vehicle_materials) {
+            // Start each mesh from the generic MISC fallback. A missing
+            // material must not accidentally reuse the previous mesh's
+            // texture.
+            active_geometry_texture = car_texture.texture_ok
+                ? &car_texture : nullptr;
+            active_geometry_texture_pixels = car_texture.texture_ok
+                ? car_texture_pixels : nullptr;
+            activate_vehicle_material(mesh);
+        }
         const unsigned triangle_count =
             mesh.index_count / 3u < triangle_budget
                 ? mesh.index_count / 3u : triangle_budget / 3u;
@@ -1609,28 +1693,21 @@ void draw_menu_world(const char* world_path, const char* background_name,
     // Each platform BIN carries its own console-style TPK. Use the scene's
     // decoded materials while its geometry is active, so CAR_LOT,
     // CAREER_SAFEHOUSE and the shops do not inherit PlatformCrib textures.
-    active_geometry_texture = platform_texture.texture_ok
-        ? &platform_texture : nullptr;
-    active_geometry_texture_pixels = platform_texture.texture_ok
-        ? platform_texture_pixels : nullptr;
+    // INDUSTRIAL_SCENE and FLOOR1 are original material atlases, not a
+    // precomposed 2D screenshot. Stretching either one over the whole
+    // framebuffer produces the pixel-noise seen in Vita3K. The original
+    // frontend samples them through each mesh's UV/material binding, so use
+    // a neutral vertex-colour fallback until activate_platform_material()
+    // resolves the mesh-specific record.
+    active_geometry_texture = nullptr;
+    active_geometry_texture_pixels = nullptr;
     active_geometry_uses_platform_materials = true;
+    active_geometry_uses_vehicle_materials = false;
 
-    // The original frontend is layered: scene textures are behind the mesh,
-    // then world geometry adds depth, props and lighting details on top.
-    if (platform_texture.texture_ok) {
-        draw_texture_logical_signed(platform_texture_pixels,
-                                    platform_texture.width,
-                                    platform_texture.height,
-                                    0, 0, kLogicalWidth, kLogicalHeight);
-    }
-    if (platform_floor_texture.texture_ok) {
-        draw_texture_logical_signed(platform_floor_pixels,
-                                    platform_floor_texture.width,
-                                    platform_floor_texture.height,
-                                    0, 340, kLogicalWidth, 140);
-    }
+    // The original frontend is layered in the 3D scene: material textures
+    // are sampled by the meshes below, then FEng is composited above them.
     (void)draw_menu_geometry_scene(320.0f, 500.0f, 930.0f, 510.0f, 0.18f,
-                                   50000, kMaxMenuCarMeshes);
+                                   50000, kMaxMenuWorldMeshes);
     active_geometry_uses_platform_materials = false;
     active_geometry_texture = nullptr;
     active_geometry_texture_pixels = nullptr;
@@ -1643,6 +1720,7 @@ void draw_menu_platform() {
 
 void draw_menu_car() {
     active_geometry_uses_platform_materials = false;
+    active_geometry_uses_vehicle_materials = true;
     active_geometry_texture = car_texture.texture_ok ? &car_texture : nullptr;
     active_geometry_texture_pixels = car_texture.texture_ok
         ? car_texture_pixels : nullptr;
@@ -1659,13 +1737,14 @@ void draw_menu_car() {
         // No substitute car is drawn. This makes a failed BMW geometry or
         // material load visible in the log instead of masking it with a 2D
         // icon from another FEng state.
+        active_geometry_uses_vehicle_materials = false;
         return;
     }
     // Draw the original BMW over the crib using a second depth pass. The
     // shared geometry buffer is reloaded, so memory usage stays bounded.
     const unsigned triangles = draw_menu_geometry_scene(
         320.0f, 345.0f, 410.0f, 235.0f, 0.32f,
-        kMaxMenuCarTriangles, 28);
+        kMaxMenuCarTriangles, kMaxMenuCarMeshes);
     static bool car_loaded_logged = false;
     if (!car_loaded_logged) {
         sceClibPrintf("[NFS-ORIGINAL] BMW DRAWN geometry=1 texture=%u "
@@ -1675,6 +1754,7 @@ void draw_menu_car() {
                       static_cast<unsigned>(menu_car_scene.geometry_size));
         car_loaded_logged = true;
     }
+    active_geometry_uses_vehicle_materials = false;
     (void)triangles;
 }
 
@@ -2075,7 +2155,46 @@ void draw_body_text(const char* text, unsigned left, unsigned top,
     }
 }
 
-void draw_original_fng_labels(const nfsmw::vita::FngUiSummary& fng) {
+enum class FrontendScreen : std::uint8_t {
+    Bootup,
+    PressStart,
+    ProfileManager,
+    MainMenu,
+    Career,
+    Garage,
+    QuickRace,
+    Options,
+};
+
+bool is_original_fng_metadata_label(const char* text) {
+    if (text == nullptr || text[0] == '\0') {
+        return true;
+    }
+    // These strings are names of receivers/debug objects stored in the
+    // original FNG. They are useful in the probe, but are not visible UI
+    // labels in the active FrontEnd state.
+    constexpr const char* kMetadata[] = {
+        "global sound", "LEAVE SCREEN", "LEAVE HANDLER", "Event Handler",
+        "EVENT RESPONSES", "Option title", "little timmy", "Button 1",
+        "Button 2", "Button 3", "Enter Name:", "Generic Message", "Donee",
+    };
+    for (const char* candidate : kMetadata) {
+        if (std::strcmp(text, candidate) == 0) {
+            return true;
+        }
+    }
+    // MainMenu's statistics panel is another Scrp branch. It must not be
+    // composited over the boot/main-menu branch merely because both branches
+    // are present in the same original FNG container.
+    return std::strstr(text, "Completion:") != nullptr ||
+           std::strcmp(text, "Rap Sheet:") == 0 ||
+           std::strcmp(text, "Challenge Series:") == 0 ||
+           std::strcmp(text, "XX/XX") == 0 ||
+           std::strcmp(text, "100%") == 0;
+}
+
+void draw_original_fng_labels(const nfsmw::vita::FngUiSummary& fng,
+                              FrontendScreen screen) {
     // This is deliberately a literal FEng pass: the string, transform and
     // visibility candidate all come from the extracted FNG object. It is a
     // useful first renderer for the original resource and does not invent a
@@ -2084,15 +2203,46 @@ void draw_original_fng_labels(const nfsmw::vita::FngUiSummary& fng) {
     const std::uint32_t color = display_rgba(236, 236, 236, 255);
     for (std::size_t index = 0; index < fng.object_count; ++index) {
         const nfsmw::vita::FngObject& object = fng.objects[index];
+        const bool active_visibility = object.has_state_visibility
+            ? object.state_visibility_candidate : object.visible_candidate;
         if (object.type != 2u || !object.has_text ||
             object.text[0] == '\0' || !object.has_world_position ||
-            !object.visible_candidate) {
+            !active_visibility ||
+            is_original_fng_metadata_label(object.text)) {
+            continue;
+        }
+        if (screen == FrontendScreen::MainMenu &&
+            (std::strstr(object.text, "Completion:") != nullptr ||
+             std::strcmp(object.text, "Rap Sheet:") == 0 ||
+             std::strcmp(object.text, "Challenge Series:") == 0 ||
+             std::strcmp(object.text, "XX/XX") == 0 ||
+             std::strcmp(object.text, "100%") == 0)) {
             continue;
         }
         const int x = static_cast<int>(std::lround(object.canvas_x));
         const int y = static_cast<int>(std::lround(object.canvas_y));
         if (x < 0 || x >= static_cast<int>(kLogicalWidth) ||
             y < 0 || y >= static_cast<int>(kLogicalHeight)) {
+            continue;
+        }
+        bool duplicate = false;
+        for (std::size_t previous = 0; previous < index; ++previous) {
+            const nfsmw::vita::FngObject& prior = fng.objects[previous];
+            if (prior.type == 2u && prior.has_text &&
+                std::strcmp(prior.text, object.text) == 0 &&
+                prior.has_world_position &&
+                (prior.has_state_visibility
+                     ? prior.state_visibility_candidate
+                     : prior.visible_candidate) &&
+                std::abs(static_cast<int>(std::lround(prior.canvas_x)) - x) <=
+                    8 &&
+                std::abs(static_cast<int>(std::lround(prior.canvas_y)) - y) <=
+                    8) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
             continue;
         }
         draw_body_text(object.text, static_cast<unsigned>(x),
@@ -2109,17 +2259,6 @@ void draw_title_text(const char* text, unsigned left, unsigned top,
                                *active_title_metrics);
     }
 }
-
-enum class FrontendScreen : std::uint8_t {
-    Bootup,
-    PressStart,
-    ProfileManager,
-    MainMenu,
-    Career,
-    Garage,
-    QuickRace,
-    Options,
-};
 
 const char* frontend_screen_title(FrontendScreen screen) {
     switch (screen) {
@@ -2314,7 +2453,7 @@ void draw_fng_tree(const nfsmw::vita::FngUiSummary& fng,
     (void)base_stripe;
     (void)base_stripe_pixels_local;
 
-    draw_original_fng_labels(fng);
+    draw_original_fng_labels(fng, screen);
     return;
 
     // MainMenu.fng contains several nested states (statistics, dialogs and
@@ -2477,6 +2616,11 @@ void draw_scene_screen(bool active, bool bun_ok, bool frontend_ok,
         if (screen == FrontendScreen::QuickRace) {
             draw_menu_world("FRONTEND/PLATFORMS/CAR_LOT.BIN", "SKY",
                             "CONCRETEFLOOR");
+            // Car_Select is still a frontend screen, but the original menu
+            // places the selected vehicle in front of the lot. Reuse the
+            // generic vehicle scene pass here; the asset path is the only
+            // vehicle-specific input, not the renderer.
+            draw_menu_car();
         } else if (screen == FrontendScreen::Career ||
                    screen == FrontendScreen::Garage) {
             draw_menu_world("FRONTEND/PLATFORMS/CAREER_SAFEHOUSE.BIN",
@@ -2494,7 +2638,11 @@ void draw_scene_screen(bool active, bool bun_ok, bool frontend_ok,
     // Draw only image nodes and inherited positions from the active original
     // FNG. There is intentionally no guessed logo rectangle or diagnostic
     // header when FrontB/FNG is unavailable.
-    if (fng.read_ok) {
+    // MainMenu.fng owns the main composition's image-resource table. Other
+    // FNGs have different resource indices; feeding them through this
+    // MainMenu-only resolver made MW_Logo repeat across Car_Select/Options.
+    // Their text and 3D scene remain driven by their own original FNG data.
+    if (fng.read_ok && std::strcmp(fng.fng_name, "MainMenu.fng") == 0) {
         (void)draw_fng_main_menu_images(
             fng, logo, logo_pixels, base_poly, base_poly_pixels_local,
             base_stripe, base_stripe_pixels_local);

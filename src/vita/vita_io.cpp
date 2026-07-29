@@ -34,11 +34,10 @@ constexpr std::size_t kFrontendFngCapacity = 128 * 1024;
 constexpr std::size_t kLanguageCapacity = 256 * 1024;
 constexpr std::size_t kFngSadBytes = 72;
 // PlatformCrib's embedded Global\\Art\\Car_Select\\PlatformCrib.tpk uses
-// the same field offsets as the ordinary TPK records, but its records are
-// padded to 0x80 bytes. Treating them as 0x7c-byte records shifted the name
-// and dimension fields after a few entries; the reader then reported values
-// such as 2570x8 and attempted to decode invalid payload ranges.
-constexpr std::size_t kStandaloneTpkRecordSize = 0x80;
+// the ordinary 0x7c-byte TPK records and field offsets. Its local names are
+// prefixed with Q (for example QRACE_FLOOR1), which is why geometry material
+// names such as FLOOR1 need a namespace lookup before they can be decoded.
+constexpr std::size_t kStandaloneTpkRecordSize = 0x7c;
 constexpr std::size_t kStandaloneTpkNameOffset = 0x0c;
 constexpr std::size_t kStandaloneTpkImageOffset = 0x30;
 constexpr std::size_t kStandaloneTpkImageSizeOffset = 0x38;
@@ -52,7 +51,7 @@ constexpr std::size_t kStandaloneTpkMaxImage = 2 * 1024 * 1024;
 // CarTemplateTextures_BMWM3GTRE46.tpk is stored as a JDLZ-compressed payload
 // inside TEXTURES.BIN. Keep a bounded scratch pair for that resource so the
 // normal BUN reader can also decode the vehicle's real base texture.
-constexpr std::size_t kCarTpkCompressedCapacity = 1024 * 1024;
+constexpr std::size_t kCarTpkCompressedCapacity = 2 * 1024 * 1024;
 constexpr std::size_t kCarTpkExpandedCapacity = 4 * 1024 * 1024;
 
 alignas(16) std::uint8_t frontend_compressed[kFrontendCompressedCapacity]{};
@@ -174,6 +173,39 @@ bool ascii_equal_ignore_case(const char* left, const char* right) {
         }
     }
     return *left == '\0' && *right == '\0';
+}
+
+bool ascii_contains_ignore_case(const char* text, const char* needle) {
+    if (text == nullptr || needle == nullptr || needle[0] == '\0') {
+        return false;
+    }
+    const std::size_t text_length = std::strlen(text);
+    const std::size_t needle_length = std::strlen(needle);
+    if (needle_length > text_length) {
+        return false;
+    }
+    for (std::size_t start = 0; start + needle_length <= text_length;
+         ++start) {
+        bool match = true;
+        for (std::size_t index = 0; index < needle_length; ++index) {
+            char left = text[start + index];
+            char right = needle[index];
+            if (left >= 'A' && left <= 'Z') {
+                left = static_cast<char>(left - 'A' + 'a');
+            }
+            if (right >= 'A' && right <= 'Z') {
+                right = static_cast<char>(right - 'A' + 'a');
+            }
+            if (left != right) {
+                match = false;
+                break;
+            }
+        }
+        if (match) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool decompress_jdlz_buffer(const std::uint8_t* input,
@@ -1901,6 +1933,170 @@ TpkTextureProbe read_global_texture(const char* bun_path,
     return result;
 }
 
+TpkTextureProbe read_vehicle_texture(const char* path,
+                                     const char* preferred_name,
+                                     std::uint32_t* pixels,
+                                     std::size_t pixel_capacity) {
+    TpkTextureProbe result;
+    if (path == nullptr || path[0] == '\0' || pixels == nullptr) {
+        return result;
+    }
+
+    const SceUID file = sceIoOpen(path, SCE_O_RDONLY, 0);
+    if (file < 0) {
+        return result;
+    }
+    const SceOff file_end = sceIoLseek(file, 0, SCE_SEEK_END);
+    if (file_end <= 0 || static_cast<std::uint64_t>(file_end) >
+                              kCarTpkCompressedCapacity) {
+        sceIoClose(file);
+        return result;
+    }
+    const std::size_t file_size = static_cast<std::size_t>(file_end);
+    if (!read_exact_at(file, 0, car_tpk_compressed, file_size)) {
+        sceIoClose(file);
+        return result;
+    }
+
+    struct VehicleTextureCandidate {
+        bool valid = false;
+        std::size_t compressed_offset = 0;
+        std::size_t compressed_size = 0;
+        TpkTextureProbe probe{};
+    };
+    VehicleTextureCandidate first{};
+    VehicleTextureCandidate preferred{};
+    std::uint32_t valid_count = 0;
+
+    // A vehicle TEXTURES.BIN is a BPACK whose payload is a sequence of JDLZ
+    // streams. Each stream expands to one image followed by its 0x7c-byte
+    // TPK record (the record starts at expanded_size - 0x9c). It does not
+    // contain the 33310004 metadata chunk used by GLOBALB.BUN, which is why
+    // the old read_global_texture() path reported metadata=0 for the BMW.
+    for (std::size_t offset = 0; offset + 16u <= file_size; ++offset) {
+        if (!bytes_match(car_tpk_compressed, file_size, offset, "JDLZ") ||
+            car_tpk_compressed[offset + 4u] != 0x02u ||
+            car_tpk_compressed[offset + 5u] != 0x10u) {
+            continue;
+        }
+        const std::uint32_t compressed_size = read_u32_le(
+            car_tpk_compressed + offset + 12u);
+        if (compressed_size < 16u || compressed_size > file_size - offset) {
+            continue;
+        }
+        std::size_t expanded_size = 0;
+        if (!decompress_jdlz_buffer(
+                car_tpk_compressed + offset, compressed_size,
+                car_tpk_expanded, kCarTpkExpandedCapacity, expanded_size) ||
+            expanded_size < kStandaloneTpkRecordSize + 0x20u) {
+            continue;
+        }
+
+        const std::size_t record_offset =
+            expanded_size - kStandaloneTpkRecordSize - 0x20u;
+        const std::uint8_t* record = car_tpk_expanded + record_offset;
+        char name[25]{};
+        for (std::size_t index = 0; index + 1u < sizeof(name); ++index) {
+            const std::uint8_t value = record[kStandaloneTpkNameOffset + index];
+            if (value == 0 || value < 0x20u || value > 0x7eu) {
+                break;
+            }
+            name[index] = static_cast<char>(value);
+        }
+        if (name[0] == '\0') {
+            continue;
+        }
+
+        VehicleTextureCandidate candidate;
+        candidate.valid = true;
+        candidate.compressed_offset = offset;
+        candidate.compressed_size = compressed_size;
+        candidate.probe.read_ok = true;
+        candidate.probe.metadata_ok = true;
+        candidate.probe.texture_count = valid_count + 1u;
+        candidate.probe.texture_index = valid_count++;
+        std::memcpy(candidate.probe.name, name, sizeof(candidate.probe.name));
+        candidate.probe.image_offset = read_u32_le(
+            record + kStandaloneTpkImageOffset);
+        candidate.probe.image_size = read_u32_le(
+            record + kStandaloneTpkImageSizeOffset);
+        candidate.probe.base_image_size = read_u32_le(
+            record + kStandaloneTpkImageSizeOffset + 0x08u);
+        candidate.probe.width = read_u16_le(record + kStandaloneTpkWidthOffset);
+        candidate.probe.height = read_u16_le(record + kStandaloneTpkHeightOffset);
+        candidate.probe.compression = record[kTpkCompressionOffset];
+        candidate.probe.mipmap_levels = record[kTpkMipMapOffset];
+
+        const std::uint64_t block_count =
+            static_cast<std::uint64_t>((candidate.probe.width + 3u) / 4u) *
+            ((candidate.probe.height + 3u) / 4u);
+        const std::uint64_t dxt1_size = block_count * 8u;
+        const std::uint64_t dxt3_size = block_count * 16u;
+        const bool valid_dimensions = candidate.probe.width != 0u &&
+            candidate.probe.height != 0u && candidate.probe.width <= 2048u &&
+            candidate.probe.height <= 2048u;
+        const bool valid_image = candidate.probe.image_size != 0u &&
+            candidate.probe.image_size <= record_offset &&
+            (candidate.probe.image_size == dxt1_size ||
+             candidate.probe.image_size == dxt3_size ||
+             candidate.probe.image_size >=
+                 static_cast<std::uint64_t>(candidate.probe.width) *
+                     candidate.probe.height * 4u);
+        if (!valid_dimensions || !valid_image) {
+            continue;
+        }
+        if (!first.valid) {
+            first = candidate;
+        }
+        if (preferred_name != nullptr &&
+            ascii_contains_ignore_case(candidate.probe.name, preferred_name) &&
+            !preferred.valid) {
+            preferred = candidate;
+        }
+    }
+
+    const VehicleTextureCandidate selected = preferred.valid ? preferred : first;
+    if (!selected.valid || selected.compressed_offset + selected.compressed_size >
+                               file_size) {
+        sceIoClose(file);
+        return result;
+    }
+    result = selected.probe;
+
+    std::size_t expanded_size = 0;
+    if (!decompress_jdlz_buffer(
+            car_tpk_compressed + selected.compressed_offset,
+            selected.compressed_size, car_tpk_expanded,
+            kCarTpkExpandedCapacity, expanded_size)) {
+        sceIoClose(file);
+        return result;
+    }
+    const std::uint64_t block_count =
+        static_cast<std::uint64_t>((result.width + 3u) / 4u) *
+        ((result.height + 3u) / 4u);
+    const std::uint64_t dxt1_size = block_count * 8u;
+    const std::uint64_t dxt3_size = block_count * 16u;
+    if (result.image_size > expanded_size ||
+        static_cast<std::uint64_t>(result.width) * result.height >
+            pixel_capacity) {
+        sceIoClose(file);
+        return result;
+    }
+    const bool use_dxt3 = result.compression == 0x24u ||
+        result.image_size == dxt3_size;
+    if (use_dxt3 && result.image_size >= dxt3_size) {
+        result.texture_ok = decode_dxt3_memory(
+            car_tpk_expanded, result.image_size, result.width, result.height,
+            pixels, pixel_capacity);
+    } else if (!use_dxt3 && result.image_size >= dxt1_size) {
+        result.texture_ok = decode_dxt1_memory(
+            car_tpk_expanded, result.image_size, result.width, result.height,
+            pixels, pixel_capacity);
+    }
+    sceIoClose(file);
+    return result;
+}
+
 TpkTextureProbe read_frontend_texture(const char* texture_name,
                                       std::uint32_t* pixels,
                                       std::size_t pixel_capacity) {
@@ -2306,9 +2502,9 @@ TpkTextureProbe read_platform_texture(const char* texture_name,
     }
 
     // Geometry material names omit the TPK namespace. PlatformCrib stores
-    // these records as RACE_FLOOR1 and RACE_INDUSTRIAL_SCENE; keep E_ as a
-    // compatibility fallback for other game revisions.
-    const char* prefixes[] = {"RACE_", "E_"};
+    // these records as QRACE_FLOOR1 and QRACE_INDUSTRIAL_SCENE; keep the
+    // shorter namespaces as compatibility fallbacks for other revisions.
+    const char* prefixes[] = {"QRACE_", "RACE_", "E_"};
     const std::size_t length = std::strlen(texture_name);
     for (const char* prefix : prefixes) {
         char prefixed_name[64]{};
