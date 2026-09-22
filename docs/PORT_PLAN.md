@@ -153,7 +153,10 @@ presupuesto de memoria por tile separado para Vita3K.
 - `tools/original_traffic_pack.py` convierte la geometría y texturas de
   `CARS/TRAF4DSEDA` y `CARS/TRAFTAXI` de la instalación PC en NFCT/NFAW y
   atlas RGBA desechables. `DriveScreen` carga ambos modelos con memoria fija y
-  conserva el billboard cuando el pack no está disponible.
+  conserva el billboard cuando el pack no está disponible. El lector valida
+  también que las posiciones y UV sean finitas y estén dentro de límites antes
+  de entregarlas al proyector; el spawn prefiere carriles delante del jugador
+  y mantiene un fallback determinista si el grafo no ofrece uno.
 - Resolver las rutas de eventos originales con el mismo ciclo de actualización
   fijo.
 - Añadir luces de freno, animación de ruedas y colisiones visuales al tráfico
