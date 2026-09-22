@@ -1,0 +1,43 @@
+#include "nfsmw/app/drive_screen.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstddef>
+#include <vector>
+
+int main(int argc, char** argv) {
+    if (argc < 2 || argc > 3) {
+        std::fprintf(stderr,
+                     "usage: nfsmw_drive_screen_smoke <world-root> "
+                     "[texture-root]\n");
+        return 2;
+    }
+    constexpr unsigned width = 960;
+    constexpr unsigned height = 544;
+    std::vector<std::uint32_t> pixels(width * height);
+    nfsmw::app::DriveScreen screen(pixels.data(), width, height, width);
+    if (!screen.open_at(argv[1], argc == 3 ? argv[2] : nullptr)) {
+        std::fprintf(stderr, "drive screen open failed\n");
+        return 1;
+    }
+    const nfsmw::drive::DriveFrameResult frame = screen.update(
+        nfsmw::drive::VehicleInput{0.0f, 0.0f, 0.0f, false, false},
+        1.0f / 60.0f);
+    const nfsmw::render::WorldRenderStats render = screen.render();
+    const nfsmw::drive::VehicleState* player = screen.player();
+    std::size_t non_sky = 0;
+    for (const std::uint32_t pixel : pixels) {
+        if (pixel != 0xff596b79u) {
+            ++non_sky;
+        }
+    }
+    std::printf(
+        "drive_open=1 status=%u loaded=%u resident=%zu input=%zu queued=%zu "
+        "drawn=%zu texture_hits=%zu texture_misses=%zu pixels=%zu player=%u\n",
+        static_cast<unsigned>(frame.status), frame.stream.loaded,
+        frame.stream.resident_bytes, render.input_triangles,
+        render.queued_triangles, render.drawn_triangles,
+        screen.texture_hits(), screen.texture_misses(),
+        non_sky, player != nullptr ? 1u : 0u);
+    return player != nullptr && render.valid ? 0 : 1;
+}

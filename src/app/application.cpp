@@ -1,4 +1,5 @@
 #include "nfsmw/app/application.hpp"
+#include "nfsmw/app/drive_screen.hpp"
 #include "nfsmw/render/frontend_renderer.hpp"
 #include "nfsmw/vita_video.hpp"
 #include <psp2/ctrl.h>
@@ -88,6 +89,8 @@ int run() {
     static nfsmw::render::FrontendRenderer renderer;
     renderer.initialize(globala_found ? globala_path : nullptr,
                         globalb_found ? globalb_path : nullptr, language_catalog);
+    nfsmw::app::DriveScreen drive_screen(
+        renderer.pixels(), kScreenWidth, kScreenHeight, kScreenPitch);
     sceClibPrintf(
         "[NFS-ORIGINAL] FNG boot=%u press_start=%u profile=%u main_menu=%u "
         "main_objects=%u main_images=%u main_states=%u\\n",
@@ -165,6 +168,7 @@ int run() {
     std::uint32_t idle_frames = 0;
     FrontendScreen screen = FrontendScreen::Bootup;
     nfsmw::assets::FngUiSummary active_fng = bootup_fng;
+    bool drive_active = false;
     if (screen == FrontendScreen::Bootup && video_frame_ready) {
         renderer.video(video_pixels, kVideoWidth, kVideoHeight);
     } else {
@@ -208,6 +212,37 @@ int run() {
             (pad.buttons & SCE_CTRL_CIRCLE) != 0 &&
             (previous_buttons & SCE_CTRL_CIRCLE) == 0;
         bool redraw = false;
+
+        // Quick Race owns a separate runtime screen. It reuses the frontend
+        // framebuffer but has its own bounded world/texture pools, fixed-step
+        // vehicle simulation and camera. This keeps the original FNG flow
+        // intact while making the exported PC world reachable from the Vita
+        // application rather than only from host smoke tests.
+        if (drive_active) {
+            if (circle_pressed || start_pressed) {
+                drive_screen.close();
+                drive_active = false;
+                screen = FrontendScreen::MainMenu;
+                active_fng = main_menu;
+                selected = 1;
+                confirmed = false;
+                redraw = true;
+            } else {
+                nfsmw::drive::VehicleInput input{};
+                input.throttle = (pad.buttons & SCE_CTRL_CROSS) != 0
+                    ? 1.0f : 0.0f;
+                input.brake = (pad.buttons & SCE_CTRL_SQUARE) != 0
+                    ? 1.0f : 0.0f;
+                input.steering = (static_cast<float>(pad.lx) - 128.0f) /
+                    127.0f;
+                input.nitro = (pad.buttons & SCE_CTRL_TRIANGLE) != 0;
+                drive_screen.update(input, 1.0f / 60.0f);
+                drive_screen.render();
+                previous_buttons = pad.buttons;
+                sceDisplayWaitVblankStart();
+                continue;
+            }
+        }
 
         // The Vita display loop runs at 60 Hz. Decode according to the
         // container's average frame rate instead of advancing one VP6 frame
@@ -394,11 +429,15 @@ int run() {
                 if (dispatch.action == nfsmw::assets::FrontendAction::Exit) {
                     break;
                 }
+                if (dispatch.action == nfsmw::assets::FrontendAction::OpenQuickRace &&
+                    executed && drive_screen.open()) {
+                    drive_active = true;
+                }
                 if (screen == FrontendScreen::Options) {
                     selected = language_catalog.selected;
                 }
                 confirmed = executed;
-                redraw = true;
+                redraw = !drive_active;
             }
         }
 
@@ -440,7 +479,7 @@ int run() {
             idle_frames = 0;
         }
 
-        if (redraw) {
+        if (redraw && !drive_active) {
             if (screen == FrontendScreen::Bootup && video_frame_ready) {
                 renderer.video(video_pixels, kVideoWidth, kVideoHeight);
             } else {

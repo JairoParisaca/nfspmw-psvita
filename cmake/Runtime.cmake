@@ -95,3 +95,18 @@ if(MSVC)
 else()
     target_compile_options(nfsmw_drive_runtime PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Application-facing drive composition is kept in a platform-neutral library
+# so the host build can compile the same Vita entry seam and catch integration
+# regressions before a VitaSDK build is available.
+add_library(nfsmw_app_runtime STATIC
+    src/app/drive_screen.cpp
+)
+target_include_directories(nfsmw_app_runtime PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(nfsmw_app_runtime PUBLIC nfsmw_drive_runtime)
+if(MSVC)
+    target_compile_definitions(nfsmw_app_runtime PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(nfsmw_app_runtime PRIVATE /W4 /utf-8)
+else()
+    target_compile_options(nfsmw_app_runtime PRIVATE -Wall -Wextra -Wpedantic)
+endif()

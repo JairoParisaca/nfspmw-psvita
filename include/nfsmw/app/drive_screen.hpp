@@ -1,0 +1,61 @@
+#pragma once
+
+#include "nfsmw/drive/drive_scene.hpp"
+#include "nfsmw/render/software_rasterizer.hpp"
+#include "nfsmw/world/world_scene.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace nfsmw::app {
+
+// Vita-facing composition for the first playable drive screen. The class
+// owns no large buffers: the implementation keeps the bounded world, queue,
+// texture and depth pools in the Vita data segment and hands their addresses
+// to the portable WorldScene/DriveScene layers.
+class DriveScreen final {
+public:
+    DriveScreen(std::uint32_t* pixels, unsigned width, unsigned height,
+                unsigned pitch);
+    ~DriveScreen();
+
+    DriveScreen(const DriveScreen&) = delete;
+    DriveScreen& operator=(const DriveScreen&) = delete;
+
+    bool open();
+    // Opens an explicit prepared pack. Vita uses open() so installed data is
+    // resolved through AssetStore; host probes and Vita3K development tools
+    // can point at the disposable generated folders directly.
+    bool open_at(const char* world_root, const char* texture_root = nullptr);
+    void close();
+    bool is_open() const { return open_; }
+
+    // Returns the current simulation status. The caller supplies already
+    // edge-filtered input so this layer remains independent of SceCtrl.
+    drive::DriveFrameResult update(drive::VehicleInput input, float dt);
+    render::WorldRenderStats render();
+
+    const drive::VehicleState* player() const;
+    std::size_t texture_hits() const;
+    std::size_t texture_misses() const;
+    const char* world_root() const { return world_root_; }
+    const char* texture_root() const { return texture_root_; }
+
+private:
+    bool resolve_world_roots();
+    world::TileCoord current_tile() const;
+    bool choose_spawn(world::TileCoord center,
+                      drive::VehicleState& initial) const;
+    render::WorldCamera make_camera() const;
+    void clear_target();
+
+    std::uint32_t* pixels_ = nullptr;
+    unsigned width_ = 0;
+    unsigned height_ = 0;
+    unsigned pitch_ = 0;
+    char world_root_[256]{};
+    char texture_root_[256]{};
+    bool open_ = false;
+};
+
+} // namespace nfsmw::app

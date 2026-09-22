@@ -18,12 +18,14 @@ $workRoot = [System.IO.Path]::GetFullPath($WorkRoot)
 $buildRoot = Join-Path $workRoot $BuildName
 $stream = Join-Path $gameRoot 'TRACKS\STREAML2RA.BUN'
 $indexRoot = Join-Path $workRoot 'original-index'
-$exportName = 'stream-world-v1'
-if ($Textured) {
-    $exportName = 'stream-world-v3-textured'
+$exportVariant = if ($MaxInstances -gt 0) { "smoke-$MaxInstances" } else { 'standalone' }
+$exportName = if ($Textured) {
+    "stream-world-v3-textured-$exportVariant"
+} else {
+    "stream-world-v1-$exportVariant"
 }
 $exportRoot = Join-Path $workRoot ("original-export\$exportName")
-$textureRoot = Join-Path $workRoot 'original-export\world-textures-v4-compressed'
+$textureRoot = Join-Path $workRoot ("original-export\world-textures-v4-compressed-$exportVariant")
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
 $packProbe = Join-Path $buildRoot 'nfsmw_world_pack_probe.exe'

@@ -127,6 +127,11 @@ presupuesto de memoria por tile separado para Vita3K.
 - `DriveScene` ya enlaza `DriveRuntime` con `WorldScene`: el ciclo de
   conducción comparte streaming, consulta de suelo y render texturizado. La
   app solo debe suministrar el mapa de carrera, los agentes y sus pools.
+- `nfsmw::app::DriveScreen` ya conecta esa fachada a la aplicación Vita:
+  Quick Race abre `WORLD/world.nfi`, selecciona un tile con carretera,
+  actualiza el vehículo a 60 Hz y rasteriza el mundo en el framebuffer. Su
+  método `open_at` permite validar el mismo ciclo contra los packs generados
+  sin copiar datos comerciales al repositorio.
 - `DriveRuntime` ya consulta el suelo residente mediante `DriveScene`; falta
   poblar la ruta real y validar superficies durante una conducción completa.
 - Resolver rutas NFTR/NFR1, puertas, checkpoints y HUD con el mismo ciclo de

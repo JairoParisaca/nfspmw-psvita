@@ -120,6 +120,13 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   mundo; sus topes de segmentos y marcadores mantienen el coste por frame
   acotado.
 
+`nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race. En
+Vita resuelve `WORLD/world.nfi` y el atlas opcional, selecciona una celda con
+carretera para el arranque, traduce `SceCtrlData` a `VehicleInput` y actualiza
+y dibuja el mundo en el framebuffer. Sus pools son estáticos y acotados;
+`open_at` permite probar la misma integración con un pack generado desde el
+host.
+
 La ruta Vita de GPU de la referencia todavía no se marca como terminada aquí:
 requiere compilar con VitaSDK y medir en Vita3K. El siguiente paso es añadir un
 backend GXM/vita2d que consuma la misma geometría y cola de render, manteniendo

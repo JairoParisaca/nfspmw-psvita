@@ -53,6 +53,7 @@ if(BUILD_VITA)
         nfsmw_world
         nfsmw_drive
         nfsmw_drive_runtime
+        nfsmw_app_runtime
         SceLibKernel_stub
         SceDisplay_stub
         SceCtrl_stub
@@ -239,6 +240,12 @@ else()
     )
     target_link_libraries(nfsmw_original_world_runtime_smoke
         PRIVATE nfsmw_world nfsmw_drive_runtime)
+
+    add_executable(nfsmw_drive_screen_smoke
+        tools/drive_screen_smoke.cpp
+    )
+    target_link_libraries(nfsmw_drive_screen_smoke
+        PRIVATE nfsmw_app_runtime)
 
     add_executable(nfsmw_render_tests
         tests/render_tests.cpp

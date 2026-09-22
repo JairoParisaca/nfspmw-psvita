@@ -109,7 +109,7 @@ temporal:
 
 ```powershell
 $exporter = "$env:NFSMW_PROJECT_ROOT\tools\original_world_export.py"
-$worldPack = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v1"
+$worldPack = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v1-standalone"
 python $exporter $env:NFSMW_GAME_ROOT $worldPack
 
 $packProbe = "$env:NFSMW_PORT_WORK_ROOT\host-debug\nfsmw_world_pack_probe.exe"
@@ -170,10 +170,11 @@ La ruta de texturas del mundo ya comparte esa arquitectura: `WorldTexturePack`
 lee `textures.nfi`/`textures.nft` bajo demanda y `WorldTextureCache` aplica el
 presupuesto LRU antes de entregar `TextureView` a `WorldRuntime`. El probe y el
 smoke usan la misma clase, por lo que el diagnóstico de aciertos, fallos y
-residencia no depende de un lector alternativo. El siguiente paso es conectar
-esta instancia al ciclo de pantalla Vita y al backend GXM/vita2d. `WorldScene`
-ya ofrece esa composición con `open`, `update`, `render` y `ground`, manteniendo
-los pools de memoria fuera de la clase para que Vita defina su presupuesto.
+residencia no depende de un lector alternativo. `DriveScreen` ya conecta esta
+instancia al ciclo Quick Race de la aplicación Vita, mantiene los pools de
+memoria fuera de las fachadas y admite `open_at` para probar un pack generado
+desde el host. El siguiente paso es sustituir la rasterización de referencia
+por el backend GXM/vita2d manteniendo la misma cola `RenderBackend`.
 `DriveScene` añade la misma frontera para conducción: conecta `DriveRuntime`,
 `RaceRuntime` y `TrafficSimulation` al mundo sin duplicar streaming ni el
 callback de materiales.
@@ -578,8 +579,8 @@ el pack preparado junto a esos datos grandes sin meterlo en el VPK:
 
 ```bash
 NFSMW_COPY_MODE=drive \
-NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1" \
-NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed" \
+NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1-standalone" \
+NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed-standalone" \
 tools/package_vita.sh \
   "/ruta/a/Need for Speed Most Wanted" \
   "$VITA_BUILD" \
@@ -598,6 +599,20 @@ primer tile del pack completo texturizado, la validación host cargó 28
 materiales desde NFTP, no tuvo fallos de lectura y rasterizó 30.747 píxeles.
 Esto comprueba la ruta UV → material → textura → rasterizador sin hacer que una
 textura faltante invalide el mundo.
+
+La integración de aplicación se puede probar con el objetivo
+`nfsmw_drive_screen_smoke`, que usa `DriveScreen` y `DriveScene` en lugar de
+un lector paralelo:
+
+```powershell
+$world = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone"
+$textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compressed-standalone"
+& "$env:NFSMW_PORT_WORK_ROOT\host-drive-integration-7\nfsmw_drive_screen_smoke.exe" $world $textures
+```
+
+La prueba abre la celda con carretera, avanza un frame fijo y confirma que el
+framebuffer recibe geometría; los contadores de texturas muestran además el
+efecto del presupuesto LRU de 16 MiB.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:
