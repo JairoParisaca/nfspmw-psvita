@@ -21,6 +21,7 @@ struct RaceRuntimeConfig {
 struct RaceRuntimeState {
     VehicleState vehicle{};
     float route_distance = 0.0f;
+    float elapsed_seconds = 0.0f;
     unsigned lap = 0;
     std::size_t next_gate_index = 0;
     RaceStatus status = RaceStatus::Idle;

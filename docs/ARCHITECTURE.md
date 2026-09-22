@@ -130,7 +130,9 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   milisegundos; `record_time` sólo reemplaza un récord por uno menor y vuelve a
   pasar por la misma escritura alterna. `DriveScreen` deriva la carpeta
   hermana `save`, restaura la progresión validada al abrir un catálogo y la
-  persiste al completar un evento.
+  persiste al completar un evento. `RaceRuntime` acumula el tiempo de carrera
+  con pasos válidos; la pantalla lo convierte en milisegundos y conserva el
+  mejor registro junto con la progresión.
   La ruta se crea mediante la frontera de plataforma, de modo que el mismo
   formato puede usarse en host y Vita3K/Vita sin introducir asignaciones
   dinámicas ni importar partidas del PC.

@@ -712,6 +712,7 @@ void test_race_route() {
     nfsmw::drive::RaceRuntime race_runtime;
     assert(race_runtime.start(race, starting_vehicle));
     assert(race_runtime.state().status == nfsmw::drive::RaceStatus::Running);
+    assert(race_runtime.state().elapsed_seconds == 0.0f);
     assert(race_runtime.next_gate() == race.gate(0));
     for (unsigned frame = 0;
          frame < 24 && race_runtime.state().status ==
@@ -721,6 +722,7 @@ void test_race_route() {
             {1.0f, 0.0f, 0.0f, false, false}, 0.25f, flat_ground);
         assert(update.status == nfsmw::drive::VehicleStepStatus::Advanced);
     }
+    assert(race_runtime.state().elapsed_seconds > 0.0f);
     assert(race_runtime.state().status == nfsmw::drive::RaceStatus::Finished);
     assert(race_runtime.next_gate() == nullptr);
 

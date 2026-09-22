@@ -1024,6 +1024,8 @@ bool DriveScreen::complete_event(bool player_won) {
     if (race == nullptr || race->status != drive::RaceStatus::Finished) {
         return false;
     }
+    const std::size_t completed_event = career_runtime.state().current_event;
+    const float elapsed_seconds = race->elapsed_seconds;
     const bool completed = career_runtime.complete_event(player_won);
     event_barrier_runtime_.clear();
     const drive::EventBarrierDescriptor* next_barriers =
@@ -1039,13 +1041,30 @@ bool DriveScreen::complete_event(bool player_won) {
     telemetry_.career_attempts = career.attempts;
     if (completed && career_save_path_[0] != '\0') {
         drive::CareerSaveRecord record{};
-        std::snprintf(record.alias, sizeof(record.alias), "%s",
-                      career_alias_);
+        drive::CareerSaveRecord previous{};
+        if (career_store_.load(career_save_path_, previous) ==
+                drive::CareerStoreStatus::Loaded) {
+            record = previous;
+        }
+        if (record.alias[0] == '\0') {
+            std::snprintf(record.alias, sizeof(record.alias), "%s",
+                          career_alias_);
+        }
         record.current_event = career.current_event;
         record.completed_mask = career.completed_mask;
         record.wins = career.wins;
         record.attempts = career.attempts;
         record.status = static_cast<std::uint8_t>(career.status);
+        if (player_won && completed_event < 5u &&
+            std::isfinite(elapsed_seconds) && elapsed_seconds > 0.0f) {
+            const std::uint32_t milliseconds = static_cast<std::uint32_t>(
+                std::fmin(3600000.0f, elapsed_seconds * 1000.0f));
+            if (milliseconds != 0u &&
+                (record.best_time_ms[completed_event] == 0u ||
+                 milliseconds < record.best_time_ms[completed_event])) {
+                record.best_time_ms[completed_event] = milliseconds;
+            }
+        }
         if (!career_store_.save(career_save_path_, record)) {
             telemetry_.career_save_write_failed = true;
             platform::log("[nfsmw-drive] career save write failed: %s\n",

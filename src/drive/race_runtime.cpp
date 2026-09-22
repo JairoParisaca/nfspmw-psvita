@@ -25,6 +25,7 @@ bool RaceRuntime::start(const RaceRoute& route, VehicleState initial) {
     state_.vehicle.nitro = initial.nitro;
     state_.vehicle.gear = initial.gear;
     state_.vehicle.rpm = initial.rpm;
+    state_.elapsed_seconds = 0.0f;
     state_.lap = 0;
     state_.status = RaceStatus::Running;
     advance_gates();
@@ -65,6 +66,7 @@ VehicleStepResult RaceRuntime::update(VehicleInput input, float dt,
     if (result.status != VehicleStepStatus::Advanced) {
         return result;
     }
+    state_.elapsed_seconds += dt;
 
     state_.route_distance += std::fmax(0.0f, result.signed_distance);
     const float lap_length = route_->total_length();
