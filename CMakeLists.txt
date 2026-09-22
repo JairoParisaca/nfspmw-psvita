@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_VITA "Build the PS Vita executable" OFF)
+option(NFSMW_VITA_GPU
+    "Use the optional vita2d RenderBackend for the drive screen" OFF)
 set(NFSMW_MENU_VEHICLE "BMWM3GTRE46" CACHE STRING
     "Vehicle directory used by the original frontend showroom")
 
@@ -25,6 +27,12 @@ if(BUILD_VITA)
         src/app/application.cpp
         src/platform/vita/video.cpp
     )
+
+    if(NFSMW_VITA_GPU)
+        target_sources(nfsmw_vita PRIVATE
+            src/platform/vita/render_backend.cpp)
+        target_compile_definitions(nfsmw_vita PRIVATE NFSMW_VITA_GPU=1)
+    endif()
 
     target_include_directories(nfsmw_vita PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -67,6 +75,10 @@ if(BUILD_VITA)
         pthread
         m
     )
+
+    if(NFSMW_VITA_GPU)
+        target_link_libraries(nfsmw_vita PRIVATE vita2d)
+    endif()
 
     # This creates the Vita executable used by VitaShell. VPK packaging stays
     # separate until the display/input smoke test has been confirmed.

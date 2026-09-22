@@ -43,6 +43,10 @@ del SDK. `RaceRuntime` conecta ambos módulos con un estado de carrera explícit
 sin acoplar la física al lector de tiles.
 El renderer expone además `RenderBackend`: el host conserva el rasterizador de
 diagnóstico y Vita3K puede consumir la misma cola desde un backend GXM/vita2d.
+El adaptador opcional `src/platform/vita/render_backend.cpp` mantiene una
+caché fija de 32 texturas y envía lotes de 64 triángulos; se habilita al
+configurar Vita con `-DNFSMW_VITA_GPU=ON` y vuelve al software si la reserva
+de vita2d falla.
 `TrafficGraph` ya valida el grafo `NFTR` de carreteras y permite muestrear
 carriles para NPC sin cargar el archivo completo ni mezclar tráfico con el
 renderer. `TrafficSimulation` sigue esos enlaces con anticipación limitada,
@@ -231,6 +235,16 @@ pero por defecto queda en `D:\Pryectos PSVITA\.nfsmw-work`:
 $env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
 python tools\build_host.py --build-name host-debug
 ```
+
+Con VitaSDK configurado, la variante GPU se prepara con:
+
+```powershell
+cmake -S . -B "$env:NFSMW_PORT_WORK_ROOT\vita-gpu" `
+  -DBUILD_VITA=ON -DNFSMW_VITA_GPU=ON
+```
+
+Esta estación no tiene `VITASDK`, por lo que esa configuración queda para la
+compilación ARM y la prueba posterior en Vita3K.
 
 Para borrar todas las salidas generadas:
 

@@ -122,9 +122,11 @@ presupuesto de memoria por tile separado para Vita3K.
 - `RenderBackend::submit_batch` ya permite que un adaptador GXM/vita2d consuma
   spans contiguos por material, y `DriveFrameTelemetry` conserva los contadores
   de cada frame para comparar CPU, residencia y caché en Vita3K.
-- Conectar `WorldScene` al ciclo de pantalla de conducción ya está cubierto por
-  `DriveScreen`; queda sustituir el backend de software por el adaptador
-  GXM/vita2d y medirlo en Vita3K.
+- `src/platform/vita/render_backend.cpp` ya implementa el adaptador opcional
+  Vita2D: cachea 32 atlas RGBA, sube lotes de 64 triángulos y convierte el
+  depth reciprocal del renderer portable a Z normalizado de GPU. Se activa con
+  `NFSMW_VITA_GPU=ON`; si la reserva GXM falla, `DriveScreen` mantiene el
+  backend de software. Falta compilarlo con VitaSDK y medirlo en Vita3K.
 
 ### 5. Conducción, carrera y tráfico
 

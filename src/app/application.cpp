@@ -2,6 +2,9 @@
 #include "nfsmw/app/drive_screen.hpp"
 #include "nfsmw/render/frontend_renderer.hpp"
 #include "nfsmw/vita_video.hpp"
+#ifdef NFSMW_VITA_GPU
+#include "nfsmw/platform/vita_render_backend.hpp"
+#endif
 #include <psp2/ctrl.h>
 #include <psp2/display.h>
 #include <psp2/audioout.h>
@@ -91,6 +94,9 @@ int run() {
                         globalb_found ? globalb_path : nullptr, language_catalog);
     nfsmw::app::DriveScreen drive_screen(
         renderer.pixels(), kScreenWidth, kScreenHeight, kScreenPitch);
+#ifdef NFSMW_VITA_GPU
+    nfsmw::vita::VitaRenderBackend vita_backend;
+#endif
     sceClibPrintf(
         "[NFS-ORIGINAL] FNG boot=%u press_start=%u profile=%u main_menu=%u "
         "main_objects=%u main_images=%u main_states=%u\\n",
@@ -221,6 +227,11 @@ int run() {
         if (drive_active) {
             if (circle_pressed || start_pressed) {
                 drive_screen.close();
+#ifdef NFSMW_VITA_GPU
+                vita_backend.shutdown();
+                sceDisplaySetFrameBuf(&frame_buffer,
+                                      SCE_DISPLAY_SETBUF_NEXTFRAME);
+#endif
                 drive_active = false;
                 screen = FrontendScreen::MainMenu;
                 active_fng = main_menu;
@@ -237,7 +248,16 @@ int run() {
                     127.0f;
                 input.nitro = (pad.buttons & SCE_CTRL_TRIANGLE) != 0;
                 drive_screen.update(input, 1.0f / 60.0f);
+#ifdef NFSMW_VITA_GPU
+                if (vita_backend.ready() && vita_backend.begin_frame()) {
+                    drive_screen.render(vita_backend.backend());
+                    vita_backend.end_frame();
+                } else {
+                    drive_screen.render();
+                }
+#else
                 drive_screen.render();
+#endif
                 previous_buttons = pad.buttons;
                 sceDisplayWaitVblankStart();
                 continue;
@@ -431,6 +451,14 @@ int run() {
                 }
                 if (dispatch.action == nfsmw::assets::FrontendAction::OpenQuickRace &&
                     executed && drive_screen.open()) {
+#ifdef NFSMW_VITA_GPU
+                    // Keep the software framebuffer as a safe fallback if
+                    // vita2d cannot reserve its GPU pools on a given Vita3K
+                    // configuration.
+                    (void)vita_backend.initialize();
+                    sceClibPrintf("[NFS-VITA-GPU] ready=%u\n",
+                                  vita_backend.ready() ? 1u : 0u);
+#endif
                     drive_active = true;
                 }
                 if (screen == FrontendScreen::Options) {
@@ -490,6 +518,9 @@ int run() {
         sceDisplayWaitVblankStart();
     }
 
+#ifdef NFSMW_VITA_GPU
+    vita_backend.shutdown();
+#endif
     if (audio_port >= 0) {
         sceAudioOutOutput(audio_port, nullptr);
         sceAudioOutReleasePort(audio_port);

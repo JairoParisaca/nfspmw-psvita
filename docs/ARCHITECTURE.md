@@ -149,10 +149,13 @@ el tráfico activo, la residencia de tiles/texturas, los triángulos enviados y
 los aciertos/fallos de caché; la aplicación lo registra cada 60 frames para
 medir Vita3K con la misma instrumentación que el smoke host.
 
-La ruta Vita de GPU de la referencia todavía no se marca como terminada aquí:
-requiere compilar con VitaSDK y medir en Vita3K. El siguiente paso es añadir un
-backend GXM/vita2d que consuma la misma geometría y cola de render, manteniendo
-el rasterizador de software como backend de diagnóstico.
+La ruta Vita de GPU ya tiene un adaptador opcional en
+`src/platform/vita/render_backend.cpp`. `VitaRenderBackend` consume la misma
+cola `RenderBackend`, mantiene una caché fija de 32 texturas, agrupa lotes de
+64 triángulos y traduce el depth reciprocal del renderer portable. El ejecutable
+lo activa con `NFSMW_VITA_GPU=ON`; si `vita2d_init_advanced` falla, la pantalla
+conserva el renderer de software. La compilación ARM y la medición en Vita3K
+siguen pendientes porque esta estación no tiene VitaSDK configurado.
 
 ## Integración con la instalación PC real
 
@@ -243,8 +246,9 @@ siguen siendo externos y no se copian al repositorio.
 
 1. Conectar `WorldScene` a la pantalla de conducción Vita, aportando los pools
    de slots, cola y texturas desde memoria estática o un allocator de Vita.
-2. Implementar un `RenderBackend` GXM/vita2d que consuma `RenderPrimitive` y
-   medir CPU, memoria de textura y tiempo de frame en Vita3K.
+2. Compilar `NFSMW_VITA_GPU=ON` con VitaSDK, corregir cualquier diferencia de
+   matrices/depth de la versión instalada y medir CPU, memoria de textura y
+   tiempo de frame en Vita3K.
 3. Repartir `WorldTextureCache.prepare` y las lecturas de `TileStream` entre
    frames o un worker de I/O, conservando los presupuestos y el orden de
    actualización determinista.
