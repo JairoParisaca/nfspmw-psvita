@@ -686,6 +686,9 @@ Coloca o empaqueta el directorio resultante como
 `WORLD/OPPONENTS/`. Si faltan los registros de pintura de carrera en los BUN
 sueltos, el conversor usa una muestra de color determinista por modelo y lo
 deja anotado en `car.json`; la geometría y las ruedas siguen siendo originales.
+También lee los offsets `ecar` de `GLOBAL/attributes.bin` para alinear los
+pivotes NFAW con el juego original y marca en `car.json` si tuvo que usar el
+fallback provisional.
 
 El mismo conversor reconoce la nomenclatura `DAMAGE0_*` del coche policial
 original y prepara el modelo de persecución:

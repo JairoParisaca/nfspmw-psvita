@@ -216,7 +216,10 @@ presupuesto de memoria por tile separado para Vita3K.
   y mantiene un fallback determinista si el grafo no ofrece uno. La metadata
   NFAW ya expone pivotes y radio de rueda; los ángulos de giro se acumulan por
   agente y se aplican a las piezas de rueda cuando el backend dibuja el modelo,
-  sin obligar a cargar metadata cuando no existe.
+  sin obligar a cargar metadata cuando no existe. El conversor lee además los
+  cuatro `ecar` tire offsets de `GLOBAL/attributes.bin` y los escribe en NFAW;
+  si esa tabla no está disponible conserva los pivotes provisionales y lo deja
+  marcado en `car.json`.
 - Resolver los marcadores espaciales de cada evento y añadir bloqueos de
   carretera. `original_traffic_pack.py --models MUSTANGGT SUPRA SLR` prepara
   modelos NFCT/NFAW acotados para RAZOR, RONNIE y BULL; `DriveScreen` elige el

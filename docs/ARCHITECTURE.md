@@ -162,7 +162,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   cola de render; el spawn de tráfico prioriza la mitad frontal de la cámara
   sin perder el fallback determinista del grafo. Si existe `car.nfa`, también
   valida y conserva pivotes, piezas y radio de rueda; `DriveScreen` acumula el
-  giro por agente y transforma esas piezas sin tocar la física.
+  giro por agente y transforma esas piezas sin tocar la física. El conversor
+  toma los cuatro offsets `ecar` de `GLOBAL/attributes.bin` cuando están
+  disponibles y conserva una marca explícita de fallback si debe usar pivotes
+  provisionales.
 - La misma fachada carga opcionalmente el BMW del jugador desde
   `WORLD/PLAYER/BMWM3GTRE46`. El conversor recupera su `VINYLS.BIN` y compone
   la pintura plateada cuando falta el material dinámico; la pantalla reutiliza

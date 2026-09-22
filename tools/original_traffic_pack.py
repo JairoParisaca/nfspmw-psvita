@@ -173,6 +173,135 @@ def hash_name(name: str) -> int:
     return value
 
 
+def hash_vlt(text: str) -> int:
+    """Match the VLT hash used by the original ``attributes.bin`` exports."""
+    data = text.encode("ascii")
+    a, b, c = 0x9E3779B9, 0x9E3779B9, 0xABCDEF00
+    index = 0
+
+    def mix(left: int, middle: int, right: int):
+        mask = 0xFFFFFFFF
+        for shift, target in ((13, 0), (8, 1), (13, 2), (12, 0),
+                              (16, 1), (5, 2), (3, 0), (10, 1), (15, 2)):
+            if target == 0:
+                left = ((left - middle - right) & mask) ^ (right >> shift)
+            elif target == 1:
+                middle = ((middle - right - left) & mask) ^ (
+                    (left << shift) & mask)
+            else:
+                right = ((right - left - middle) & mask) ^ (middle >> shift)
+        return left & mask, middle & mask, right & mask
+
+    while len(data) - index >= 12:
+        x, y, z = struct.unpack_from("<III", data, index)
+        a, b, c = mix((a + x) & 0xFFFFFFFF,
+                      (b + y) & 0xFFFFFFFF,
+                      (c + z) & 0xFFFFFFFF)
+        index += 12
+    c = (c + len(data)) & 0xFFFFFFFF
+    for offset, byte in enumerate(data[index:]):
+        if offset < 4:
+            a = (a + (byte << (offset * 8))) & 0xFFFFFFFF
+        elif offset < 8:
+            b = (b + (byte << ((offset - 4) * 8))) & 0xFFFFFFFF
+        else:
+            c = (c + (byte << ((offset - 7) * 8))) & 0xFFFFFFFF
+    return mix(a, b, c)[2]
+
+
+def original_tire_offsets(game: Path, model: str):
+    """Read the bounded ``ecar`` tire table from the original attributes VPAK.
+
+    Only four wheel centers and radii are emitted to generated metadata; no
+    proprietary VPAK bytes are copied to the repository or runtime pack.
+    """
+    source = game / "GLOBAL" / "attributes.bin"
+    if not source.is_file():
+        return None
+    data = source.read_bytes()
+    if len(data) < 16:
+        return None
+    magic, count, string_offset, string_size = struct.unpack_from(
+        "<4I", data, 0)
+    if magic != 0x4B415056 or count > 1024 or \
+            string_offset + string_size > len(data):
+        raise ValueError("attributes.bin VPAK header")
+    target_key = hash_vlt(model.lower())
+    ecar_class = hash_vlt("ecar")
+    for index in range(count):
+        entry = 16 + index * 20
+        if entry + 20 > len(data):
+            raise ValueError("attributes.bin VPAK table")
+        name_offset, raw_size, vlt_size, raw_offset, vlt_offset = \
+            struct.unpack_from("<5I", data, entry)
+        if (name_offset >= string_size or raw_offset + raw_size > len(data) or
+                vlt_offset + vlt_size > len(data)):
+            raise ValueError("attributes.bin VPAK bounds")
+        raw = bytearray(data[raw_offset:raw_offset + raw_size])
+        vlt = bytearray(data[vlt_offset:vlt_offset + vlt_size])
+        exports = []
+        cursor = 0
+        while cursor < len(vlt):
+            if cursor + 8 > len(vlt):
+                raise ValueError("attributes.bin chunk header")
+            tag, size = struct.unpack_from("<II", vlt, cursor)
+            start, finish = cursor + 8, cursor + size
+            if finish > len(vlt) or size < 8:
+                raise ValueError("attributes.bin chunk bounds")
+            if tag == 0x5074724E:  # PtnR relocation table
+                target = raw
+                for position in range(start, finish - 11, 12):
+                    offset, kind, target_index, destination = \
+                        struct.unpack_from("<IHHI", vlt, position)
+                    if kind == 0:
+                        break
+                    if kind == 2:
+                        if target_index not in (0, 1):
+                            raise ValueError("attributes.bin relocation target")
+                        target = vlt if target_index == 0 else raw
+                    elif kind in (1, 3):
+                        if offset + 4 > len(target) or destination > len(raw):
+                            raise ValueError("attributes.bin relocation bounds")
+                        struct.pack_into("<I", target, offset, destination)
+                    else:
+                        raise ValueError("attributes.bin relocation kind")
+            elif tag == 0x4578704E:  # ExpN export table
+                if start + 4 > finish:
+                    raise ValueError("attributes.bin export header")
+                export_count = struct.unpack_from("<I", vlt, start)[0]
+                if export_count > 4096 or start + 4 + export_count * 20 > finish:
+                    raise ValueError("attributes.bin export bounds")
+                for position in range(start + 4,
+                                      start + 4 + export_count * 20, 20):
+                    key, kind, zero, export_size, export_offset = \
+                        struct.unpack_from("<5I", vlt, position)
+                    if zero or export_offset + export_size > len(vlt):
+                        raise ValueError("attributes.bin export payload")
+                    exports.append((kind, export_offset, export_size))
+            cursor = finish
+        for kind, offset, size in exports:
+            if kind != 0x8E112EB7 or size < 32 or offset + 32 > len(vlt):
+                continue
+            key, cls, _parent, _reserved, zero, _fields, _types, layout = \
+                struct.unpack_from("<8I", vlt, offset)
+            if zero or cls != ecar_class or key != target_key:
+                continue
+            if layout + 8 + 4 * 16 > len(raw):
+                raise ValueError("ecar tire layout bounds")
+            capacity, wheel_count, stride, _flags = struct.unpack_from(
+                "<4H", raw, layout)
+            if (capacity, wheel_count, stride) != (4, 4, 16):
+                raise ValueError("ecar tire layout")
+            tires = [struct.unpack_from("<4f", raw, layout + 16 + n * 16)
+                     for n in range(4)]
+            if not all(all(math.isfinite(value) for value in tire) and
+                       abs(tire[0]) < 4.0 and abs(tire[1]) < 4.0 and
+                       0.1 < tire[3] < 1.0 for tire in tires):
+                raise ValueError("ecar tire bounds")
+            return tires
+    return None
+
+
 def load_textures(game: Path, model_root: Path, wanted: set[int]):
     found = {}
     candidates = [model_root / "TEXTURES.BIN", game / "CARS" / "TEXTURES.BIN",
@@ -254,6 +383,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     selected, wheel = select_model_objects(all_objects, model, lod)
     if not selected or wheel is None:
         raise ValueError(f"{model}: selected geometry or wheel is missing")
+    tire_offsets = original_tire_offsets(game, model)
     wanted = {key for item in selected + [wheel]
               for key in item["texture_ids"] if key != 0}
     wanted.add(hash_name("WINDOW_FRONT"))
@@ -352,11 +482,23 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     # Four wheel instances preserve the same bounded layout used by Karl's
     # traffic preparation; NFAW records the part for runtime wheel rotation.
     pivots = []
-    for axle, y in enumerate((1.35, -1.35)):
-        for side, x in enumerate((.72, -.72)):
-            offset = (y, x, .29)
-            pivots.extend((-x, y, .36))
-            add(wheel, 1 + axle * 2 + side, offset, side == 1)
+    for wheel_index, (axle, side) in enumerate(((0, 0), (0, 1),
+                                                 (1, 0), (1, 1))):
+        if tire_offsets is None:
+            longitudinal = (1.35, -1.35)[axle]
+            lateral = (.72, -.72)[side]
+            vertical = .29
+            pivot = (-lateral, longitudinal, .36)
+        else:
+            original = tire_offsets[wheel_index]
+            longitudinal, lateral, vertical = original[0], original[1], \
+                .29 + original[2]
+            pivot = (-original[1], original[0], .36 + original[2])
+        offset = (longitudinal, lateral, vertical)
+        pivots.extend(pivot)
+        # The NFAW part order remains front-left/front-right/rear-left/rear-right.
+        part = 1 + axle * 2 + side
+        add(wheel, part, offset, side == 1)
     if len(triangles) > 6000:
         raise ValueError(f"{model}: traffic triangle budget exceeded")
     output.mkdir(parents=True, exist_ok=True)
@@ -374,9 +516,16 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     report = {"schema": "nfsmw-traffic-model/v1", "source": model,
               "lod": lod, "triangles": len(triangles), "materials": len(used),
               "atlas": [atlas_size, atlas_size], "wheel_radius": radius,
+              "original_tire_offsets": tire_offsets,
               "limitations": ["opaque glass approximation",
                               "procedural brake lamps are used until the original traffic-light material is mapped",
                               "original traffic material switching pending"]}
+    if tire_offsets is not None:
+        report["axle_alignment"] = "original GLOBAL/attributes.bin ecar offsets"
+    else:
+        report["axle_alignment"] = "bounded provisional offsets"
+        report["limitations"].append(
+            "original ecar tire offsets unavailable; provisional pivots used")
     if model in OPPONENT_FALLBACK_COLORS:
         report["purpose"] = "race_opponent_fallback"
         report["limitations"] = [
@@ -400,6 +549,9 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
             "cop light animation and original damage states remain pending",
             "procedural pursuit physics remains independent from the model pack",
         ]
+    if tire_offsets is None:
+        report["limitations"].append(
+            "original ecar tire offsets unavailable; provisional pivots used")
     (output / "car.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))
 
