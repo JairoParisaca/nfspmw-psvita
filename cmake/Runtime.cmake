@@ -53,6 +53,7 @@ add_library(nfsmw_drive STATIC
     src/drive/race_runtime.cpp
     src/drive/event_catalog.cpp
     src/drive/career_runtime.cpp
+    src/drive/pursuit_runtime.cpp
     src/drive/traffic_graph.cpp
     src/drive/traffic_simulation.cpp
     src/drive/traffic_vehicle.cpp

@@ -158,8 +158,11 @@ presupuesto de memoria por tile separado para Vita3K.
 - `tools/original_road_graph.py` deriva una red NFTR acotada desde los
   triángulos de carretera exportados del juego original. `DriveScreen` la
   carga de forma opcional y activa agentes deterministas sin copiar el pack
-  privado de Karl; las rutas de policía, puertas y checkpoints específicos
-  siguen pendientes.
+  privado de Karl. `drive/pursuit_runtime` reutiliza esa misma red para
+  patrullas de capacidad fija: aparición detrás del jugador, seguimiento con
+  `VehicleSimulator`, heat de 1 a 5, contacto, estado `Busted` y escape con
+  temporizador independiente. Así el evento de persecución ya tiene un ciclo
+  reproducible y no depende de memoria dinámica.
 - `tools/original_race_route.py` deriva un `first.nfr` reproducible desde esa
   red. `DriveScreen` inicia `RaceRuntime` cuando el recurso existe, avanza la
   distancia y gates con el mismo suelo residente y conserva free roam si no
@@ -192,8 +195,9 @@ presupuesto de memoria por tile separado para Vita3K.
   NFAW ya expone pivotes y radio de rueda; los ángulos de giro se acumulan por
   agente y se aplican a las piezas de rueda cuando el backend dibuja el modelo,
   sin obligar a cargar metadata cuando no existe.
-- Resolver los marcadores espaciales de cada evento y conectar los oponentes
-  originales; el catálogo y la progresión ya usan el mismo ciclo fijo.
+- Resolver los marcadores espaciales de cada evento, añadir bloqueos de
+  carretera y conectar los oponentes originales; el catálogo, la progresión y
+  la persecución básica ya usan el mismo ciclo fijo.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
   frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y
@@ -205,6 +209,10 @@ presupuesto de memoria por tile separado para Vita3K.
   desde `WORLD/PLAYER/BMWM3GTRE46`, anima las cuatro ruedas y lo dibuja con el
   mismo backend, de modo que el coche del jugador tiene una ruta verificable
   y no depende de una malla privada de Karl.
+- `DriveScreen` dibuja cada patrulla con un batch procedural de cuatro
+  triángulos como fallback portable; los materiales azul/rojo y la cantidad de
+  unidades quedan en `DriveFrameTelemetry`, por lo que Vita3K puede medir el
+  coste antes de sustituirlos por modelos policiales originales.
 
 ### 6. Validación de Vita3K
 

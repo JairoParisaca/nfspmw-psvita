@@ -20,6 +20,7 @@ constexpr unsigned kTextureEntries = 256;
 constexpr std::size_t kTextureBytes = 16u * 1024u * 1024u;
 constexpr unsigned kTrafficRoadCapacity = 65536;
 constexpr unsigned kTrafficAgentCapacity = 32;
+constexpr unsigned kPoliceUnitCapacity = 5;
 constexpr unsigned kTrafficVehicleModelCapacity = 2;
 constexpr unsigned kTrafficVehicleTriangleCapacity = 4096;
 constexpr std::size_t kTrafficVehicleAtlasPixels = 512u * 512u;
@@ -86,6 +87,9 @@ alignas(16) drive::EventDescriptor event_descriptors[kEventCapacity];
 alignas(16) drive::EventCatalog event_catalog(event_descriptors,
                                                kEventCapacity);
 alignas(16) drive::CareerRuntime career_runtime;
+alignas(16) drive::PoliceUnit police_units[kPoliceUnitCapacity];
+alignas(16) drive::PursuitRuntime pursuit_runtime(
+    police_units, kPoliceUnitCapacity, &traffic_graph);
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -547,6 +551,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         return false;
     }
     traffic_graph.clear();
+    pursuit_runtime.stop();
+    pursuit_started_ = false;
     if (traffic_path_[0] != '\0' && traffic_graph.load(traffic_path_)) {
         std::uint32_t seed = 0x4e46534du;
         const drive::VehicleState* player_state = drive_scene.runtime().player();
@@ -589,6 +595,19 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         race_route.clear();
         return false;
     }
+    pursuit_runtime.stop();
+    pursuit_started_ = false;
+    const drive::EventDescriptor* active_event = career_runtime.current_event();
+    if (active_event != nullptr &&
+        active_event->kind == drive::EventKind::Pursuit &&
+        traffic_graph.loaded()) {
+        const std::uint32_t event_seed = 0x50525354u +
+            static_cast<std::uint32_t>(career_runtime.state().current_event);
+        pursuit_started_ = pursuit_runtime.start(*active_player, event_seed,
+                                                  1.0f);
+        platform::log("[nfsmw-drive] pursuit event=%s started=%u\n",
+                      active_event->id, pursuit_started_ ? 1u : 0u);
+    }
     float spawn_ground = 0.0f;
     const bool spawn_grounded = world_scene.ground(
         active_player->position.x, active_player->position.y,
@@ -620,6 +639,8 @@ void DriveScreen::close() {
     std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
     player_wheel_angle_ = 0.0f;
     traffic_graph.clear();
+    pursuit_runtime.stop();
+    pursuit_started_ = false;
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
     }
@@ -639,6 +660,13 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     const drive::DriveFrameResult result = drive_scene.update(
         input, dt, current_tile(), false);
     telemetry_.simulation = result;
+    drive::VehicleState* active_player =
+        drive_scene.runtime().mutable_player_state();
+    if (pursuit_started_ && active_player != nullptr) {
+        pursuit_runtime.update(*active_player, dt,
+                               world::WorldRuntime::ground_query,
+                               &world_scene.runtime());
+    }
     if (std::isfinite(dt) && dt > 0.0f) {
         const drive::VehicleState* player_state = drive_scene.runtime().player();
         const float player_radius = player_vehicle_model.metadata().wheel_radius;
@@ -681,6 +709,9 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.career_completed_mask = career.completed_mask;
     telemetry_.career_wins = career.wins;
     telemetry_.career_attempts = career.attempts;
+    telemetry_.pursuit_units = pursuit_runtime.active_count();
+    telemetry_.pursuit_heat = pursuit_runtime.state().heat;
+    telemetry_.pursuit_status = pursuit_runtime.state().status;
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -759,6 +790,13 @@ bool DriveScreen::complete_event(bool player_won) {
     return completed;
 }
 
+bool DriveScreen::pursuit_active() const {
+    return pursuit_started_ &&
+        pursuit_runtime.state().status != drive::PursuitStatus::Inactive &&
+        pursuit_runtime.state().status != drive::PursuitStatus::Escaped &&
+        pursuit_runtime.state().status != drive::PursuitStatus::Busted;
+}
+
 render::WorldCamera DriveScreen::make_camera() const {
     render::WorldCamera camera{};
     const drive::VehicleState* state = player();
@@ -824,6 +862,8 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     stats.drawn_triangles += player_drawn;
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
+    const std::size_t police_drawn = render_police(target, camera, backend);
+    stats.drawn_triangles += police_drawn;
     const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
     const DriveHudState hud_state{
         player(), race_route.loaded() ? &race_route : nullptr,
@@ -862,11 +902,16 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
     telemetry_.player_drawn_triangles = player_drawn;
     telemetry_.traffic_drawn_triangles = traffic_drawn;
+    telemetry_.police_drawn_triangles = police_drawn;
+    telemetry_.pursuit_units = pursuit_runtime.active_count();
+    telemetry_.pursuit_heat = pursuit_runtime.state().heat;
+    telemetry_.pursuit_status = pursuit_runtime.state().status;
     telemetry_.rear_mirror_agents = rear_mirror_agents;
     if (telemetry_.frame_index % 60u == 0u) {
         platform::log(
             "[nfsmw-drive] frame=%u tiles=%u tile_bytes=%u input=%u "
-            "queued=%u drawn=%u traffic=%u traffic_drawn=%u race=%.1f "
+            "queued=%u drawn=%u traffic=%u traffic_drawn=%u police=%u "
+            "race=%.1f "
             "gate=%u textures=%u/%u\n",
             static_cast<unsigned>(telemetry_.frame_index),
             static_cast<unsigned>(telemetry_.resident_tiles),
@@ -876,6 +921,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
             static_cast<unsigned>(stats.drawn_triangles),
             static_cast<unsigned>(telemetry_.simulation.traffic_count),
             static_cast<unsigned>(telemetry_.traffic_drawn_triangles),
+            static_cast<unsigned>(telemetry_.police_drawn_triangles),
             telemetry_.race_distance,
             static_cast<unsigned>(telemetry_.race_gate),
             static_cast<unsigned>(telemetry_.texture_hits),
@@ -1122,6 +1168,120 @@ std::size_t DriveScreen::render_player_vehicle(
                                          primitive.color, primitive.texture);
         if (touched) {
             ++drawn;
+        }
+    }
+    return drawn;
+}
+
+std::size_t DriveScreen::render_police(
+    render::RasterTarget target, const render::WorldCamera& camera,
+    render::RenderBackend backend) {
+    if (!pursuit_started_ || pursuit_runtime.active_count() == 0u) {
+        return 0;
+    }
+    std::size_t drawn = 0;
+    for (unsigned index = 0; index < kPoliceUnitCapacity; ++index) {
+        const drive::PoliceUnit* unit = pursuit_runtime.unit(index);
+        if (unit == nullptr) continue;
+        const float forward_x = std::sin(unit->vehicle.yaw);
+        const float forward_y = std::cos(unit->vehicle.yaw);
+        const float side_x = forward_y;
+        const float side_y = -forward_x;
+        constexpr float half_width = 0.78f;
+        constexpr float half_length = 1.85f;
+        constexpr float body_height = 0.48f;
+        const float cx = unit->vehicle.position.x;
+        const float cy = unit->vehicle.position.y;
+        const float cz = unit->vehicle.position.z + body_height;
+        const float points[4][3] = {
+            {cx + forward_x * half_length + side_x * half_width,
+             cy + forward_y * half_length + side_y * half_width, cz},
+            {cx + forward_x * half_length - side_x * half_width,
+             cy + forward_y * half_length - side_y * half_width, cz},
+            {cx - forward_x * half_length - side_x * half_width,
+             cy - forward_y * half_length - side_y * half_width, cz},
+            {cx - forward_x * half_length + side_x * half_width,
+             cy - forward_y * half_length + side_y * half_width, cz},
+        };
+        render::ScreenVertex projected[4]{};
+        bool visible = true;
+        for (unsigned vertex = 0; vertex < 4u; ++vertex) {
+            visible = visible && project_world_point(
+                camera, points[vertex], projected[vertex]);
+        }
+        if (!visible) continue;
+        render::RenderPrimitive batch[4]{};
+        const render::ScreenVertex body_triangles[2][3] = {
+            {projected[0], projected[1], projected[2]},
+            {projected[0], projected[2], projected[3]},
+        };
+        std::size_t batch_count = 0;
+        for (const auto& vertices : body_triangles) {
+            render::RenderPrimitive primitive{};
+            primitive.vertices[0] = vertices[0];
+            primitive.vertices[1] = vertices[1];
+            primitive.vertices[2] = vertices[2];
+            primitive.color = 0xff202c58u;
+            primitive.material = 0x8e00u;
+            primitive.depth = (vertices[0].depth + vertices[1].depth +
+                               vertices[2].depth) / 3.0f;
+            batch[batch_count++] = primitive;
+        }
+        const float roof_z = unit->vehicle.position.z + 1.02f;
+        const float roof_center_x = unit->vehicle.position.x;
+        const float roof_center_y = unit->vehicle.position.y;
+        const float roof_half = 0.22f;
+        const float roof_points[4][3] = {
+            {roof_center_x + side_x * roof_half,
+             roof_center_y + side_y * roof_half, roof_z},
+            {roof_center_x - side_x * roof_half,
+             roof_center_y - side_y * roof_half, roof_z},
+            {roof_center_x - side_x * roof_half + forward_x * 0.42f,
+             roof_center_y - side_y * roof_half + forward_y * 0.42f, roof_z},
+            {roof_center_x + side_x * roof_half + forward_x * 0.42f,
+             roof_center_y + side_y * roof_half + forward_y * 0.42f, roof_z},
+        };
+        render::ScreenVertex roof[4]{};
+        bool roof_visible = true;
+        for (unsigned vertex = 0; vertex < 4u; ++vertex) {
+            roof_visible = roof_visible && project_world_point(
+                camera, roof_points[vertex], roof[vertex]);
+        }
+        if (roof_visible) {
+            const render::ScreenVertex lamp_a[3] = {roof[0], roof[1], roof[2]};
+            const render::ScreenVertex lamp_b[3] = {roof[0], roof[2], roof[3]};
+            batch[batch_count].vertices[0] = lamp_a[0];
+            batch[batch_count].vertices[1] = lamp_a[1];
+            batch[batch_count].vertices[2] = lamp_a[2];
+            batch[batch_count].color = 0xff2030f0u;
+            batch[batch_count].material = 0x8e10u;
+            batch[batch_count].depth = (lamp_a[0].depth + lamp_a[1].depth +
+                                        lamp_a[2].depth) / 3.0f;
+            ++batch_count;
+            batch[batch_count].vertices[0] = lamp_b[0];
+            batch[batch_count].vertices[1] = lamp_b[1];
+            batch[batch_count].vertices[2] = lamp_b[2];
+            batch[batch_count].color = 0xfff02020u;
+            batch[batch_count].material = 0x8e11u;
+            batch[batch_count].depth = (lamp_b[0].depth + lamp_b[1].depth +
+                                        lamp_b[2].depth) / 3.0f;
+            ++batch_count;
+        }
+        if (backend.submit_batch != nullptr) {
+            const std::size_t submitted = backend.submit_batch(
+                backend.context, batch, batch_count);
+            drawn += submitted > batch_count ? batch_count : submitted;
+        } else {
+            for (std::size_t primitive_index = 0;
+                 primitive_index < batch_count; ++primitive_index) {
+                const render::RenderPrimitive& primitive =
+                    batch[primitive_index];
+                const bool touched = backend.submit != nullptr
+                    ? backend.submit(backend.context, primitive)
+                    : render::rasterize_triangle(
+                        target, primitive.vertices, primitive.color);
+                if (touched) ++drawn;
+            }
         }
     }
     return drawn;

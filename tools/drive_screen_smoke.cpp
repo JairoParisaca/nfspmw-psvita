@@ -104,13 +104,18 @@ int main(int argc, char** argv) {
         non_sky, player != nullptr ? 1u : 0u);
     std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
                 "texture_bytes=%zu player_drawn=%zu traffic_drawn=%zu "
-                "mirror_agents=%zu race=%u "
+                "police_drawn=%zu police_units=%zu heat=%.1f "
+                "pursuit_status=%u mirror_agents=%zu race=%u "
                 "race_distance=%.2f gate=%zu\n",
                 static_cast<unsigned long long>(telemetry.frame_index),
                 telemetry.resident_tiles, telemetry.resident_tile_bytes,
                 telemetry.resident_textures, telemetry.resident_texture_bytes,
                 telemetry.player_drawn_triangles,
-                telemetry.traffic_drawn_triangles, telemetry.rear_mirror_agents,
+                telemetry.traffic_drawn_triangles,
+                telemetry.police_drawn_triangles, telemetry.pursuit_units,
+                telemetry.pursuit_heat,
+                static_cast<unsigned>(telemetry.pursuit_status),
+                telemetry.rear_mirror_agents,
                 telemetry.race_active ? 1u : 0u, telemetry.race_distance,
                 telemetry.race_gate);
     std::printf("traffic_loaded=%u traffic_roads=%zu\n",

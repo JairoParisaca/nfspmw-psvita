@@ -113,6 +113,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   la aplicación. Tiene spawn explícito, streaming lógico por enlaces, control
   con look-ahead acotado, separación longitudinal, spawn determinista alrededor
   del jugador y despawn por distancia.
+- `drive/pursuit_runtime` comparte `TrafficGraph`, `VehicleSimulator` y
+  `vehicle_contact` con el tráfico, pero conserva su propio estado de heat,
+  aparición, bust y escape. Sus `PoliceUnit` viven en un array proporcionado
+  por la aplicación y todos los límites de búsqueda, saltos y unidades son
+  fijos para que un evento de persecución no cambie el presupuesto de memoria.
 - `drive/traffic_vehicle` carga los paquetes NFCT/NFAW y sus atlas RGBA desde
   memoria proporcionada por la aplicación. `DriveScreen` puede dibujar dos
   modelos originales (`TRAF4DSEDA` y `TRAFTAXI`) con el mismo `RenderBackend`,
@@ -154,8 +159,8 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   mundo; sus topes de segmentos y marcadores mantienen el coste por frame
   acotado.
 
-`nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race y el
-catálogo de eventos opcional. En
+`nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race, el
+catálogo de eventos opcional y los eventos de persecución. En
 Vita resuelve `WORLD/world.nfi`, el atlas opcional, `WORLD/traffic.nft` y
 `WORLD/first.nfr`, además de `WORLD/TRAFFIC/*/car.nfc` y `car.rgba` cuando
 existen. Si encuentra `WORLD/events.nfe`, inicia el primer evento desbloqueado,
@@ -168,6 +173,11 @@ misma integración con un pack generado desde el host. `TrafficGraph` conserva
 como máximo 65.536 segmentos y `TrafficSimulation` crea hasta ocho agentes
 deterministas cuando el grafo opcional está disponible. Si `first.nfr` es
 válido, `DriveScene` inicia `RaceRuntime` y conserva free roam como fallback.
+Cuando el descriptor activo es `EventKind::Pursuit`, inicia el controlador
+policial sobre el mismo NFTR, actualiza sus unidades después de la física del
+jugador y las dibuja con el backend seleccionado. `pursuit_active()` y los
+campos `pursuit_*` de `DriveFrameTelemetry` permiten conectar después sirenas,
+bloqueos y HUD sin reescribir `DriveScene`.
 `app/drive_hud` dibuja una capa independiente con velocidad, nitro, tráfico,
 progreso de carrera y mini mapa de la ruta; puede reemplazarse por el atlas
 original sin tocar el mundo ni la física.

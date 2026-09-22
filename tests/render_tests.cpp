@@ -9,6 +9,7 @@
 #include "nfsmw/drive/race_runtime.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
+#include "nfsmw/drive/pursuit_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
 #include "nfsmw/drive/traffic_vehicle.hpp"
@@ -814,6 +815,93 @@ void test_race_route() {
     std::filesystem::remove_all(root);
 }
 
+void test_pursuit_runtime() {
+    const std::filesystem::path root = test_work_root() / "pursuit_runtime";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+
+    nfsmw::drive::TrafficRoad roads[4]{};
+    roads[0].start = {0.0f, -100.0f, 0.0f};
+    roads[0].end = {0.0f, -80.0f, 0.0f};
+    roads[0].next[0] = 1;
+    roads[1].start = {0.0f, -80.0f, 0.0f};
+    roads[1].end = {0.0f, -60.0f, 0.0f};
+    roads[1].next[0] = 2;
+    roads[2].start = {0.0f, -60.0f, 0.0f};
+    roads[2].end = {0.0f, -40.0f, 0.0f};
+    roads[2].next[0] = 3;
+    roads[3].start = {0.0f, -40.0f, 0.0f};
+    roads[3].end = {0.0f, -100.0f, 0.0f};
+    roads[3].next[0] = 0;
+    {
+        std::ofstream traffic(root / "traffic.nft", std::ios::binary);
+        traffic.write("NFTR", 4);
+        write_binary(traffic, static_cast<std::uint32_t>(1));
+        write_binary(traffic, static_cast<std::uint32_t>(4));
+        traffic.write(reinterpret_cast<const char*>(roads), sizeof(roads));
+    }
+
+    nfsmw::drive::TrafficRoad storage[4]{};
+    nfsmw::drive::TrafficGraph graph(storage, 4);
+    assert(graph.load((root / "traffic.nft").string().c_str()));
+    nfsmw::drive::PoliceUnit units[2]{};
+    nfsmw::drive::PursuitConfig config{};
+    config.spawn_interval = 0.1f;
+    config.min_spawn_distance = 45.0f;
+    config.max_spawn_distance = 120.0f;
+    config.max_candidates = 4;
+    config.max_route_hops = 8;
+    nfsmw::drive::PursuitRuntime pursuit(units, 2, &graph, {}, config);
+
+    nfsmw::drive::VehicleState player{};
+    player.position = {0.0f, 0.0f, 0.0f};
+    player.yaw = 0.0f;
+    assert(pursuit.start(player, 0x12345678u, 1.0f));
+    assert(pursuit.state().status == nfsmw::drive::PursuitStatus::Searching);
+    pursuit.raise_heat(10.0f);
+    assert(pursuit.state().heat == 5.0f);
+    pursuit.update(player, 0.1f, flat_ground);
+    assert(pursuit.active_count() == 1u);
+    assert(pursuit.state().status == nfsmw::drive::PursuitStatus::Engaged);
+    const nfsmw::drive::PoliceUnit* police = pursuit.unit(0);
+    assert(police != nullptr && police->active);
+    assert(std::isfinite(police->vehicle.position.x) &&
+           std::isfinite(police->vehicle.position.y));
+    pursuit.update(player, 0.1f, flat_ground);
+    assert(pursuit.active_count() >= 1u && pursuit.active_count() <= 2u);
+    pursuit.stop();
+    assert(pursuit.state().status == nfsmw::drive::PursuitStatus::Inactive);
+    assert(pursuit.active_count() == 0u);
+    assert(pursuit.unit(0) == nullptr);
+
+    nfsmw::drive::PursuitConfig escape_config = config;
+    escape_config.escape_distance = 1.0f;
+    escape_config.cooldown_time = 0.15f;
+    nfsmw::drive::PursuitRuntime escape_pursuit(
+        units, 2, &graph, {}, escape_config);
+    assert(escape_pursuit.start(player, 9u, 1.0f));
+    escape_pursuit.update(player, 0.1f, flat_ground);
+    escape_pursuit.update(player, 0.1f, flat_ground);
+    assert(escape_pursuit.state().status ==
+           nfsmw::drive::PursuitStatus::Escaped);
+    assert(escape_pursuit.active_count() == 0u);
+
+    nfsmw::drive::PursuitConfig bust_config = config;
+    bust_config.catch_distance = 200.0f;
+    bust_config.escape_distance = 10.0f;
+    bust_config.bust_speed = 100.0f;
+    bust_config.bust_time = 0.05f;
+    nfsmw::drive::PursuitRuntime bust_pursuit(
+        units, 2, &graph, {}, bust_config);
+    assert(bust_pursuit.start(player, 11u, 1.0f));
+    bust_pursuit.update(player, 0.1f, flat_ground);
+    bust_pursuit.update(player, 0.1f, flat_ground);
+    assert(bust_pursuit.state().status == nfsmw::drive::PursuitStatus::Busted);
+    assert(bust_pursuit.active_count() == 0u);
+
+    std::filesystem::remove_all(root);
+}
+
 void test_traffic_vehicle_pack() {
     const std::filesystem::path root = test_work_root() / "traffic_vehicle";
     std::filesystem::remove_all(root);
@@ -996,6 +1084,7 @@ int main() {
     test_vehicle_simulation();
     test_vehicle_contact();
     test_race_route();
+    test_pursuit_runtime();
     test_traffic_vehicle_pack();
     test_event_catalog_and_career();
 
