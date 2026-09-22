@@ -22,6 +22,8 @@ constexpr unsigned kTrafficAgentCapacity = 32;
 constexpr unsigned kTrafficVehicleModelCapacity = 2;
 constexpr unsigned kTrafficVehicleTriangleCapacity = 4096;
 constexpr std::size_t kTrafficVehicleAtlasPixels = 512u * 512u;
+constexpr unsigned kPlayerVehicleTriangleCapacity = 6000;
+constexpr std::size_t kPlayerVehicleAtlasPixels = 512u * 512u;
 constexpr unsigned kRacePointCapacity = 4096;
 constexpr unsigned kRaceGateCapacity = 32;
 constexpr unsigned kScreenWidth = 960;
@@ -63,6 +65,14 @@ alignas(16) drive::TrafficVehiclePack traffic_vehicle_models[
                                   traffic_vehicle_parts[1],
                                   kTrafficVehicleTriangleCapacity),
     };
+alignas(64) drive::TrafficVehicleTriangle player_vehicle_triangles[
+    kPlayerVehicleTriangleCapacity];
+alignas(64) std::uint32_t player_vehicle_atlas[kPlayerVehicleAtlasPixels];
+alignas(16) std::uint8_t player_vehicle_parts[kPlayerVehicleTriangleCapacity];
+alignas(16) drive::TrafficVehiclePack player_vehicle_model(
+    player_vehicle_triangles, kPlayerVehicleTriangleCapacity,
+    player_vehicle_atlas, kPlayerVehicleAtlasPixels,
+    player_vehicle_parts, kPlayerVehicleTriangleCapacity);
 alignas(16) drive::Point3 race_points[kRacePointCapacity];
 alignas(16) float race_lengths[kRacePointCapacity];
 alignas(16) drive::RaceGate race_gates[kRaceGateCapacity];
@@ -257,6 +267,20 @@ bool DriveScreen::resolve_world_roots() {
     } else {
         platform::log("[nfsmw-drive] race route absent; free roam only\n");
     }
+    player_path_[0] = '\0';
+    char resolved_player[sizeof(player_path_)]{};
+    char player_directory[sizeof(player_path_)]{};
+    if (assets::resolve_data_path(
+            "WORLD/PLAYER/BMWM3GTRE46/car.nfc", resolved_player,
+            sizeof(resolved_player)) &&
+        path_directory(resolved_player, player_directory,
+                       sizeof(player_directory))) {
+        std::snprintf(player_path_, sizeof(player_path_), "%s",
+                      player_directory);
+        platform::log("[nfsmw-drive] player vehicle: %s\n", player_path_);
+    } else {
+        platform::log("[nfsmw-drive] player vehicle absent; world-only drive\n");
+    }
     return true;
 }
 
@@ -332,19 +356,23 @@ bool DriveScreen::open() {
     char resolved_texture[sizeof(texture_root_)]{};
     char resolved_traffic[sizeof(traffic_path_)]{};
     char resolved_race[sizeof(race_path_)]{};
+    char resolved_player[sizeof(player_path_)]{};
     std::memcpy(resolved_world, world_root_, sizeof(resolved_world));
     std::memcpy(resolved_texture, texture_root_, sizeof(resolved_texture));
     std::memcpy(resolved_traffic, traffic_path_, sizeof(resolved_traffic));
     std::memcpy(resolved_race, race_path_, sizeof(resolved_race));
+    std::memcpy(resolved_player, player_path_, sizeof(resolved_player));
     return open_at(resolved_world, resolved_texture[0] != '\0'
         ? resolved_texture : nullptr,
         resolved_traffic[0] != '\0' ? resolved_traffic : nullptr,
-        resolved_race[0] != '\0' ? resolved_race : nullptr);
+        resolved_race[0] != '\0' ? resolved_race : nullptr,
+        resolved_player[0] != '\0' ? resolved_player : nullptr);
 }
 
 bool DriveScreen::open_at(const char* world_root, const char* texture_root,
                           const char* traffic_path,
-                          const char* race_path) {
+                          const char* race_path,
+                          const char* player_path) {
     close();
     if (pixels_ == nullptr || width_ == 0 || height_ == 0 ||
         pitch_ < width_ || width_ > kScreenWidth || height_ > kScreenHeight ||
@@ -359,15 +387,40 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         traffic_path_, sizeof(traffic_path_), "%s", traffic_path);
     const int race_length = race_path == nullptr ? 0 : std::snprintf(
         race_path_, sizeof(race_path_), "%s", race_path);
+    const int player_length = player_path == nullptr ? 0 : std::snprintf(
+        player_path_, sizeof(player_path_), "%s", player_path);
     if (world_length <= 0 || static_cast<std::size_t>(world_length) >=
             sizeof(world_root_) || texture_length < 0 ||
         static_cast<std::size_t>(texture_length) >= sizeof(texture_root_) ||
         traffic_length < 0 ||
         static_cast<std::size_t>(traffic_length) >= sizeof(traffic_path_) ||
         race_length < 0 ||
-        static_cast<std::size_t>(race_length) >= sizeof(race_path_)) {
+        static_cast<std::size_t>(race_length) >= sizeof(race_path_) ||
+        player_length < 0 ||
+        static_cast<std::size_t>(player_length) >= sizeof(player_path_)) {
         close();
         return false;
+    }
+    if (player_path_[0] == '\0') {
+        char candidate[sizeof(player_path_)]{};
+        char candidate_file[sizeof(player_path_)]{};
+        const int written = std::snprintf(
+            candidate, sizeof(candidate), "%s/PLAYER/BMWM3GTRE46",
+            world_root_);
+        if (written > 0 && static_cast<std::size_t>(written) <
+                sizeof(candidate) &&
+            join_path(candidate, "car.nfc", candidate_file,
+                      sizeof(candidate_file)) && path_file_exists(candidate_file)) {
+            std::snprintf(player_path_, sizeof(player_path_), "%s", candidate);
+        }
+    }
+    player_vehicle_model.clear();
+    if (player_path_[0] != '\0' && player_vehicle_model.load(player_path_)) {
+        platform::log("[nfsmw-drive] player vehicle triangles=%u\n",
+                      static_cast<unsigned>(player_vehicle_model.triangle_count()));
+    } else if (player_path_[0] != '\0') {
+        platform::log("[nfsmw-drive] player vehicle invalid; world-only drive\n");
+        player_path_[0] = '\0';
     }
     // Generated traffic models are optional. Keep the simulation usable with
     // only NFTR by retaining the colored billboard fallback below.
@@ -510,11 +563,14 @@ void DriveScreen::close() {
     std::memset(texture_root_, 0, sizeof(texture_root_));
     std::memset(traffic_path_, 0, sizeof(traffic_path_));
     std::memset(race_path_, 0, sizeof(race_path_));
+    std::memset(player_path_, 0, sizeof(player_path_));
     std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
+    player_wheel_angle_ = 0.0f;
     traffic_graph.clear();
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
     }
+    player_vehicle_model.clear();
     std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
     telemetry_ = {};
@@ -529,6 +585,14 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
         input, dt, current_tile(), false);
     telemetry_.simulation = result;
     if (std::isfinite(dt) && dt > 0.0f) {
+        const drive::VehicleState* player_state = drive_scene.runtime().player();
+        const float player_radius = player_vehicle_model.metadata().wheel_radius;
+        if (player_state != nullptr && player_vehicle_model.loaded() &&
+            player_radius > 0.001f) {
+            player_wheel_angle_ = std::fmod(
+                player_wheel_angle_ + player_state->speed * dt / player_radius,
+                6.28318530717958647692f);
+        }
         for (unsigned index = 0; index < kTrafficAgentCapacity; ++index) {
             const drive::TrafficAgent* agent = traffic_simulation.agent(index);
             if (agent == nullptr) {
@@ -598,6 +662,14 @@ std::size_t DriveScreen::traffic_model_triangles() const {
     return count;
 }
 
+bool DriveScreen::player_vehicle_loaded() const {
+    return player_vehicle_model.loaded();
+}
+
+std::size_t DriveScreen::player_vehicle_triangles() const {
+    return player_vehicle_model.triangle_count();
+}
+
 bool DriveScreen::race_loaded() const { return race_route.loaded(); }
 
 render::WorldCamera DriveScreen::make_camera() const {
@@ -660,6 +732,9 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     render::RasterTarget target{pixels_, depth_buffer, width_, height_, pitch_};
     const render::WorldCamera camera = make_camera();
     render::WorldRenderStats stats = drive_scene.render(target, camera, backend);
+    const std::size_t player_drawn = render_player_vehicle(target, camera,
+                                                            backend);
+    stats.drawn_triangles += player_drawn;
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
     const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
@@ -698,6 +773,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.resident_texture_bytes = world_scene.textures().resident_bytes();
     telemetry_.texture_hits = world_scene.textures().lookup_hits();
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
+    telemetry_.player_drawn_triangles = player_drawn;
     telemetry_.traffic_drawn_triangles = traffic_drawn;
     telemetry_.rear_mirror_agents = rear_mirror_agents;
     if (telemetry_.frame_index % 60u == 0u) {
@@ -807,6 +883,159 @@ std::size_t DriveScreen::render_rear_mirror(
                          car_top + car_height - 2, 2, 2, 0xff2020ffu);
         }
         ++drawn;
+    }
+    return drawn;
+}
+
+std::size_t DriveScreen::render_player_vehicle(
+    render::RasterTarget target, const render::WorldCamera& camera,
+    render::RenderBackend backend) {
+    const drive::VehicleState* state = player();
+    if (state == nullptr || !player_vehicle_model.loaded()) {
+        return 0;
+    }
+    // Keep the player model independent from the world budget. This prefix
+    // contains the body plus a readable set of faces from all four wheels.
+    constexpr std::size_t kMaxTriangles = 256;
+    constexpr std::size_t kBodyTriangles = 192;
+    constexpr std::size_t kWheelTriangles = 12;
+    render::RenderPrimitive batch[kMaxTriangles]{};
+    std::size_t batch_count = 0;
+    std::size_t selected[kMaxTriangles]{};
+    std::size_t selected_count = 0;
+    const std::size_t model_count = player_vehicle_model.triangle_count();
+    for (std::size_t triangle_index = 0;
+         triangle_index < model_count && selected_count < kBodyTriangles;
+         ++triangle_index) {
+        if (player_vehicle_model.part(triangle_index) == 0u) {
+            selected[selected_count++] = triangle_index;
+        }
+    }
+    for (unsigned wheel = 1; wheel <= 4u; ++wheel) {
+        std::size_t wheel_count = 0;
+        for (std::size_t triangle_index = 0;
+             triangle_index < model_count && selected_count < kMaxTriangles &&
+             wheel_count < kWheelTriangles; ++triangle_index) {
+            if (player_vehicle_model.part(triangle_index) == wheel) {
+                selected[selected_count++] = triangle_index;
+                ++wheel_count;
+            }
+        }
+    }
+    const float forward_x = std::sin(state->yaw);
+    const float forward_y = std::cos(state->yaw);
+    const float side_x = forward_y;
+    const float side_y = -forward_x;
+    const float steering = std::fmax(-0.55f,
+        std::fmin(0.55f, state->wheel_steer * 0.55f));
+    const float wheel_cos = std::cos(player_wheel_angle_);
+    const float wheel_sin = std::sin(player_wheel_angle_);
+    for (std::size_t selected_index = 0;
+         selected_index < selected_count; ++selected_index) {
+        const std::size_t triangle_index = selected[selected_index];
+        const drive::TrafficVehicleTriangle& triangle =
+            player_vehicle_model.triangles()[triangle_index];
+        render::RenderPrimitive primitive{};
+        primitive.texture = {player_vehicle_model.atlas_pixels(),
+                             player_vehicle_model.atlas_width(),
+                             player_vehicle_model.atlas_height()};
+        primitive.color = triangle.color;
+        primitive.material = 0x6f00u;
+        primitive.pass = render::RenderPass::Opaque;
+        const unsigned part = player_vehicle_model.part(triangle_index);
+        const float* pivot = part >= 1u && part <= 4u
+            ? player_vehicle_model.metadata().wheel_pivots +
+                (part - 1u) * 3u : nullptr;
+        bool visible = true;
+        float depth = 0.0f;
+        for (unsigned vertex = 0; vertex < 3u; ++vertex) {
+            float local_x = triangle.position[vertex * 3u];
+            float local_y = triangle.position[vertex * 3u + 1u];
+            float local_z = triangle.position[vertex * 3u + 2u];
+            if (pivot != nullptr) {
+                const float relative_y = local_y - pivot[1];
+                const float relative_z = local_z - pivot[2];
+                const float rolled_y = relative_y * wheel_cos -
+                                       relative_z * wheel_sin;
+                local_z = pivot[2] + relative_y * wheel_sin +
+                          relative_z * wheel_cos;
+                local_y = pivot[1] + rolled_y;
+                if (part <= 2u) {
+                    const float relative_x = local_x - pivot[0];
+                    const float steered_x = relative_x * std::cos(steering) +
+                                            rolled_y * std::sin(steering);
+                    local_y = pivot[1] - relative_x * std::sin(steering) +
+                              rolled_y * std::cos(steering);
+                    local_x = pivot[0] + steered_x;
+                }
+            }
+            const float world[3] = {
+                state->position.x + forward_x * local_x + side_x * local_y,
+                state->position.y + forward_y * local_x + side_y * local_y,
+                state->position.z + local_z};
+            visible = visible && project_world_point(
+                camera, world, primitive.vertices[vertex]);
+            primitive.vertices[vertex].u = triangle.uv[vertex * 2u];
+            primitive.vertices[vertex].v = triangle.uv[vertex * 2u + 1u];
+            depth += primitive.vertices[vertex].depth;
+        }
+        if (visible && std::isfinite(depth)) {
+            primitive.depth = depth / 3.0f;
+            batch[batch_count++] = primitive;
+        }
+    }
+    if (state->braking > 0.5f && batch_count + 4u <= kMaxTriangles) {
+        const float local[4][3] = {
+            {-1.52f, -0.65f, 0.40f}, {-1.52f, -0.39f, 0.40f},
+            {-1.52f, -0.39f, 0.58f}, {-1.52f, -0.65f, 0.58f}};
+        const unsigned triangle_indices[2][3] = {
+            {0u, 1u, 2u}, {0u, 2u, 3u}};
+        for (int lamp_side : {-1, 1}) {
+            for (const auto& indices : triangle_indices) {
+                render::RenderPrimitive lamp{};
+                lamp.color = 0xff2020ffu;
+                lamp.material = lamp_side > 0 ? 0x6f11u : 0x6f10u;
+                lamp.pass = render::RenderPass::Opaque;
+                bool visible = true;
+                float depth = 0.0f;
+                for (unsigned vertex = 0; vertex < 3u; ++vertex) {
+                    const float side = static_cast<float>(lamp_side);
+                    const float local_x = local[indices[vertex]][0];
+                    const float local_y = side > 0.0f
+                        ? -local[indices[vertex]][1]
+                        : local[indices[vertex]][1];
+                    const float world[3] = {
+                        state->position.x + forward_x * local_x +
+                            side_x * local_y,
+                        state->position.y + forward_y * local_x +
+                            side_y * local_y,
+                        state->position.z + local[indices[vertex]][2]};
+                    visible = visible && project_world_point(
+                        camera, world, lamp.vertices[vertex]);
+                    depth += lamp.vertices[vertex].depth;
+                }
+                if (visible && std::isfinite(depth)) {
+                    lamp.depth = depth / 3.0f;
+                    batch[batch_count++] = lamp;
+                }
+            }
+        }
+    }
+    if (backend.submit_batch != nullptr && batch_count != 0) {
+        const std::size_t submitted = backend.submit_batch(
+            backend.context, batch, batch_count);
+        return submitted > batch_count ? batch_count : submitted;
+    }
+    std::size_t drawn = 0;
+    for (std::size_t index = 0; index < batch_count; ++index) {
+        const render::RenderPrimitive& primitive = batch[index];
+        const bool touched = backend.submit != nullptr
+            ? backend.submit(backend.context, primitive)
+            : render::rasterize_triangle(target, primitive.vertices,
+                                         primitive.color, primitive.texture);
+        if (touched) {
+            ++drawn;
+        }
     }
     return drawn;
 }

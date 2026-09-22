@@ -113,6 +113,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   sin perder el fallback determinista del grafo. Si existe `car.nfa`, también
   valida y conserva pivotes, piezas y radio de rueda; `DriveScreen` acumula el
   giro por agente y transforma esas piezas sin tocar la física.
+- La misma fachada carga opcionalmente el BMW del jugador desde
+  `WORLD/PLAYER/BMWM3GTRE46`. El conversor recupera su `VINYLS.BIN` y compone
+  la pintura plateada cuando falta el material dinámico; la pantalla reutiliza
+  NFCT/NFAW, anima ruedas, gira el eje delantero y mantiene las lámparas de
+  freno dentro de un batch fijo.
 - `drive/vehicle_contact` separa la respuesta de colisión del integrador. Usa
   cuatro combinaciones de dos círculos por vehículo, corrige penetración,
   aplica impulso simétrico y registra daño en cuatro cuadrantes; el callback de

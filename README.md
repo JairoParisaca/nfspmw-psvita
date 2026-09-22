@@ -201,6 +201,12 @@ pivotes y radio de ruedas: el giro se acumula por agente y se aplica al modelo
 sin mezclar esa animación con la física. Cuando `VehicleState::braking` se
 activa, `DriveScreen` añade dos lámparas traseras procedurales dentro del mismo
 batch acotado.
+El mismo conversor acepta `--models BMWM3GTRE46`: recupera la malla del BMW
+original, compone `VINYLS.BIN` sobre una base plateada cuando el material de
+pintura es dinámico y genera 3.559 triángulos NFCT/NFAW. `DriveScreen` lo carga
+de forma opcional desde `WORLD/PLAYER/BMWM3GTRE46`, anima ruedas, aplica giro y
+añade luces de freno al coche del jugador sin aumentar el presupuesto del
+mundo.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
@@ -621,6 +627,7 @@ el pack preparado junto a esos datos grandes sin meterlo en el VPK:
 NFSMW_COPY_MODE=drive \
 NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1-standalone" \
 NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed-standalone" \
+NFSMW_PLAYER_VEHICLE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/player-bmw-candidate/BMWM3GTRE46" \
 tools/package_vita.sh \
   "/ruta/a/Need for Speed Most Wanted" \
   "$VITA_BUILD" \
@@ -636,7 +643,8 @@ copia a `WORLD/`. Si contiene `first.nfr`, copia también la ruta de carrera;
 si contiene `TRAFFIC`, copia sus modelos `NFCT/NFAW` y atlas RGBA; `DriveScreen`
 activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
-disponibles.
+disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
+a `WORLD/PLAYER/BMWM3GTRE46`.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
@@ -662,8 +670,8 @@ python tools\original_race_route.py `
 espaciales y reproducibles, mientras los marcadores de eventos privados aún
 quedan pendientes.
 
-El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero y
-la ruta NFR1 como cuarto.
+El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
+la ruta NFR1 como cuarto y el directorio NFCT del jugador como quinto.
 Con la vecindad del primer tile del pack completo texturizado, la validación
 host cargó 28 materiales desde NFTP, no tuvo fallos de lectura y rasterizó
 30.747 píxeles.
@@ -679,7 +687,8 @@ $world = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-sta
 $textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compressed-standalone"
 $traffic = "$world\traffic.nft"
 $race = "$world\first.nfr"
-& "$env:NFSMW_PORT_WORK_ROOT\host-race-integration3\nfsmw_drive_screen_smoke.exe" $world $textures $traffic $race
+$player = "$env:NFSMW_PORT_WORK_ROOT\original-export\player-bmw-candidate\BMWM3GTRE46"
+& "$env:NFSMW_PORT_WORK_ROOT\host-player-car\nfsmw_drive_screen_smoke.exe" $world $textures $traffic $race $player
 ```
 
 La prueba abre la celda con carretera, avanza un frame fijo y confirma que el

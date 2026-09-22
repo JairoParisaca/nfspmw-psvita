@@ -21,10 +21,11 @@ bool looks_like_resource(const char* path, const char* suffix) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 5) {
+    if (argc < 2 || argc > 6) {
         std::fprintf(stderr,
                      "usage: nfsmw_drive_screen_smoke <world-root> "
-                     "[texture-root] [traffic-graph] [race-route]\n");
+                     "[texture-root] [traffic-graph] [race-route] "
+                     "[player-root]\n");
         return 2;
     }
     constexpr unsigned width = 960;
@@ -33,6 +34,7 @@ int main(int argc, char** argv) {
     const char* texture_root = nullptr;
     const char* traffic_path = nullptr;
     const char* race_path = nullptr;
+    const char* player_path = nullptr;
     if (argc == 3) {
         texture_root = argv[2];
     } else if (argc == 4 && looks_like_resource(argv[2], "traffic.nft")) {
@@ -47,9 +49,15 @@ int main(int argc, char** argv) {
         texture_root = argv[2];
         traffic_path = argv[3];
         race_path = argv[4];
+    } else if (argc == 6) {
+        texture_root = argv[2];
+        traffic_path = argv[3];
+        race_path = argv[4];
+        player_path = argv[5];
     }
     nfsmw::app::DriveScreen screen(pixels.data(), width, height, width);
-    if (!screen.open_at(argv[1], texture_root, traffic_path, race_path)) {
+    if (!screen.open_at(argv[1], texture_root, traffic_path, race_path,
+                        player_path)) {
         std::fprintf(stderr, "drive screen open failed\n");
         return 1;
     }
@@ -84,11 +92,13 @@ int main(int argc, char** argv) {
         frame.traffic_count, screen.texture_hits(), screen.texture_misses(),
         non_sky, player != nullptr ? 1u : 0u);
     std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
-                "texture_bytes=%zu traffic_drawn=%zu mirror_agents=%zu race=%u "
+                "texture_bytes=%zu player_drawn=%zu traffic_drawn=%zu "
+                "mirror_agents=%zu race=%u "
                 "race_distance=%.2f gate=%zu\n",
                 static_cast<unsigned long long>(telemetry.frame_index),
                 telemetry.resident_tiles, telemetry.resident_tile_bytes,
                 telemetry.resident_textures, telemetry.resident_texture_bytes,
+                telemetry.player_drawn_triangles,
                 telemetry.traffic_drawn_triangles, telemetry.rear_mirror_agents,
                 telemetry.race_active ? 1u : 0u, telemetry.race_distance,
                 telemetry.race_gate);
@@ -97,6 +107,9 @@ int main(int argc, char** argv) {
     std::printf("traffic_models=%zu traffic_model_triangles=%zu\n",
                 screen.traffic_models_loaded(),
                 screen.traffic_model_triangles());
+    std::printf("player_vehicle_loaded=%u player_vehicle_triangles=%zu\n",
+                screen.player_vehicle_loaded() ? 1u : 0u,
+                screen.player_vehicle_triangles());
     std::printf("race_loaded=%u\n", screen.race_loaded() ? 1u : 0u);
     return player != nullptr && render.valid ? 0 : 1;
 }

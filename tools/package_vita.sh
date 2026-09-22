@@ -14,6 +14,7 @@ MENU_VEHICLE="${NFSMW_MENU_VEHICLE:-BMWM3GTRE46}"
 FRONTEND_PROBE_ROOT="${NFSMW_FRONTEND_PROBE_ROOT:-$WORK_ROOT/frontend-probe}"
 WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
 WORLD_TEXTURE_ROOT="${NFSMW_WORLD_TEXTURE_ROOT:-}"
+PLAYER_VEHICLE_ROOT="${NFSMW_PLAYER_VEHICLE_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
 # vita-mksfoex/vita-pack-vpk by name. Make the package step use the same SDK
@@ -35,6 +36,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Modo completo opcional: NFSMW_COPY_MODE=all $0 <ruta-juego>" >&2
     echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/stream-world-v1-standalone $0 <ruta-juego>" >&2
     echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v4-compressed-standalone $0 <ruta-juego>" >&2
+    echo "Coche jugador opcional: NFSMW_PLAYER_VEHICLE_ROOT=/ruta/BMWM3GTRE46 $0 <ruta-juego>" >&2
     exit 2
 fi
 
@@ -151,6 +153,33 @@ copy_optional_world_pack() {
         echo "Modelos de tráfico NFCT copiados: $PACKAGE_ROOT/nfsmw/WORLD/TRAFFIC"
     fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
+}
+
+copy_optional_player_vehicle() {
+    local local_player_root="$PLAYER_VEHICLE_ROOT"
+    if [[ -z "$local_player_root" && -n "$WORLD_PACK_ROOT" && -d "$WORLD_PACK_ROOT/PLAYER" ]]; then
+        local_player_root="$WORLD_PACK_ROOT/PLAYER/BMWM3GTRE46"
+    fi
+    if [[ -z "$local_player_root" ]]; then
+        return 0
+    fi
+    if [[ ! -f "$local_player_root/car.nfc" ||
+          ! -f "$local_player_root/car.rgba" ]]; then
+        echo "El coche jugador debe contener car.nfc y car.rgba: $local_player_root" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46"
+    cp -f "$local_player_root"/car.nfc \
+        "$PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46/car.nfc"
+    cp -f "$local_player_root"/car.rgba \
+        "$PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46/car.rgba"
+    for metadata in car.nfa car.json; do
+        if [[ -f "$local_player_root/$metadata" ]]; then
+            cp -f "$local_player_root/$metadata" \
+                "$PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46/$metadata"
+        fi
+    done
+    echo "Coche jugador NFCT copiado: $PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46"
 }
 
 copy_optional_world_textures() {
@@ -305,6 +334,7 @@ fi
 # Vita reader still falls back to FrontB.lzc, so this remains optional.
 copy_optional_extracted_frontend
 copy_optional_world_pack
+copy_optional_player_vehicle
 copy_optional_world_textures
 
 vita-mksfoex \

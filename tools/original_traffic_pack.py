@@ -166,6 +166,7 @@ def hash_name(name: str) -> int:
 def load_textures(game: Path, model_root: Path, wanted: set[int]):
     found = {}
     candidates = [model_root / "TEXTURES.BIN", game / "CARS" / "TEXTURES.BIN",
+                  model_root / "VINYLS.BIN",
                   game / "GLOBAL" / "GLOBALA.BUN",
                   game / "GLOBAL" / "GLOBALB.BUN",
                   game / "GLOBAL" / "GlobalB.lzc"]
@@ -177,6 +178,29 @@ def load_textures(game: Path, model_root: Path, wanted: set[int]):
         if found.keys() >= wanted:
             break
     return found
+
+
+def approximate_silver_skin(record: dict):
+    """Composite a vinyl overlay over the BMW's documented silver base.
+
+    The PC car stores the career skin as a material name while the reusable
+    vinyl overlay lives in VINYLS.BIN. Karl's preparation script performs the
+    same reconstruction with Pillow; keeping it byte-oriented here preserves
+    the converter's stdlib-only and disposable-output contract.
+    """
+    base = (195, 201, 208)
+    source = record["pixels"]
+    pixels = bytearray(len(source))
+    for offset in range(0, len(source), 4):
+        alpha = source[offset + 3]
+        inverse = 255 - alpha
+        for channel in range(3):
+            pixels[offset + channel] = (
+                base[channel] * inverse + source[offset + channel] * alpha
+            ) // 255
+        pixels[offset + 3] = 255
+    return {**record, "name": "BMWM3GTRE46_PSRTEST on approximate silver base",
+            "pixels": bytes(pixels)}
 
 
 def resize_rgba(image: bytes, width: int, height: int, size: int = 124):
@@ -199,7 +223,13 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     wanted = {key for item in selected + [wheel]
               for key in item["texture_ids"] if key != 0}
     wanted.add(hash_name("WINDOW_FRONT"))
-    textures = load_textures(game, root, wanted)
+    vinyl_hash = hash_name(f"{model}_PSRTEST")
+    textures = load_textures(game, root, wanted | {vinyl_hash})
+    if model == "BMWM3GTRE46":
+        skin_hash = hash_name(f"{model}_SKIN1")
+        vinyl = textures.get(vinyl_hash)
+        if skin_hash in wanted and skin_hash not in textures and vinyl is not None:
+            textures[skin_hash] = approximate_silver_skin(vinyl)
     remap = {hash_name(name): hash_name("WINDOW_FRONT") for name in (
         "WINDOW_LEFT_FRONT", "WINDOW_LEFT_REAR", "WINDOW_RIGHT_FRONT",
         "WINDOW_RIGHT_REAR")}
@@ -291,6 +321,13 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
               "limitations": ["opaque glass approximation",
                               "procedural brake lamps are used until the original traffic-light material is mapped",
                               "original traffic material switching pending"]}
+    if model == "BMWM3GTRE46":
+        report["purpose"] = "player_vehicle"
+        report["limitations"] = [
+            "opaque glass approximation",
+            "BMWM3GTRE46_SKIN1 uses VINYLS.BIN over an approximate silver base",
+            "original career vinyl configuration is not decoded",
+        ]
     (output / "car.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))
 

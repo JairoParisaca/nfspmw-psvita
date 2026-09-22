@@ -188,6 +188,12 @@ presupuesto de memoria por tile separado para Vita3K.
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y
   pivotes NFAW y conserva pruebas host para cada frontera. Queda pendiente
   sustituir esas lámparas por el material original y añadir efectos de daño.
+- El mismo conversor ya acepta `BMWM3GTRE46`: incorpora el overlay de
+  `VINYLS.BIN` sobre una base plateada para resolver `BMWM3GTRE46_SKIN1` y
+  genera un paquete de 3.559 triángulos. `DriveScreen` lo carga opcionalmente
+  desde `WORLD/PLAYER/BMWM3GTRE46`, anima las cuatro ruedas y lo dibuja con el
+  mismo backend, de modo que el coche del jugador tiene una ruta verificable
+  y no depende de una malla privada de Karl.
 
 ### 6. Validación de Vita3K
 

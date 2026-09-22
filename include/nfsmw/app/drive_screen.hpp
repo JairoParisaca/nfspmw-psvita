@@ -21,6 +21,7 @@ struct DriveFrameTelemetry {
     std::size_t texture_hits = 0;
     std::size_t texture_misses = 0;
     std::size_t traffic_drawn_triangles = 0;
+    std::size_t player_drawn_triangles = 0;
     std::size_t rear_mirror_agents = 0;
     bool race_active = false;
     float race_distance = 0.0f;
@@ -47,7 +48,8 @@ public:
     // can point at the disposable generated folders directly.
     bool open_at(const char* world_root, const char* texture_root = nullptr,
                  const char* traffic_path = nullptr,
-                 const char* race_path = nullptr);
+                 const char* race_path = nullptr,
+                 const char* player_path = nullptr);
     void close();
     bool is_open() const { return open_; }
 
@@ -63,6 +65,8 @@ public:
     std::size_t traffic_roads() const;
     std::size_t traffic_models_loaded() const;
     std::size_t traffic_model_triangles() const;
+    bool player_vehicle_loaded() const;
+    std::size_t player_vehicle_triangles() const;
     bool race_loaded() const;
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
@@ -80,6 +84,9 @@ private:
                                const render::WorldCamera& camera,
                                render::RenderBackend backend);
     std::size_t render_rear_mirror(render::RasterTarget target) const;
+    std::size_t render_player_vehicle(render::RasterTarget target,
+                                      const render::WorldCamera& camera,
+                                      render::RenderBackend backend);
     void clear_target();
 
     std::uint32_t* pixels_ = nullptr;
@@ -90,7 +97,9 @@ private:
     char texture_root_[256]{};
     char traffic_path_[256]{};
     char race_path_[256]{};
+    char player_path_[256]{};
     float traffic_wheel_angles_[32]{};
+    float player_wheel_angle_ = 0.0f;
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };
