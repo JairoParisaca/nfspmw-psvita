@@ -491,6 +491,11 @@ void test_tile_pack_reader() {
            std::fabs(wall_hit.normal_y) < 0.2f);
     assert(!runtime.sweep_contact(1.0f, 0.0f, 0.0f,
                                   2.0f, 0.0f, 0.0f, 0.85f, &wall_hit));
+    nfsmw::world::WorldContactHit camera_hit{};
+    assert(runtime.segment_contact(2.0f, 0.0f, 0.5f,
+                                   -2.0f, 0.0f, 1.5f, &camera_hit));
+    assert(camera_hit.collided && camera_hit.fraction > 0.2f &&
+           camera_hit.fraction < 0.8f);
     nfsmw::drive::VehicleState car{};
     const auto driven = nfsmw::drive::VehicleSimulator{}.step(
         car, {1.0f, 0.0f, 0.0f, false, false}, 0.02f,

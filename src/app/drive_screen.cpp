@@ -607,9 +607,24 @@ render::WorldCamera DriveScreen::make_camera() const {
         return camera;
     }
     const float behind = 11.0f;
-    camera.x = state->position.x - std::sin(state->yaw) * behind;
-    camera.y = state->position.y - std::cos(state->yaw) * behind;
-    camera.z = state->position.z + 4.2f;
+    const float anchor_x = state->position.x;
+    const float anchor_y = state->position.y;
+    const float anchor_z = state->position.z + 1.4f;
+    const float desired_x = anchor_x - std::sin(state->yaw) * behind;
+    const float desired_y = anchor_y - std::cos(state->yaw) * behind;
+    const float desired_z = state->position.z + 4.2f;
+    float camera_fraction = 1.0f;
+    world::WorldContactHit camera_hit{};
+    if (world_scene.runtime().segment_contact(
+            anchor_x, anchor_y, anchor_z, desired_x, desired_y, desired_z,
+            &camera_hit)) {
+        // Leave a small margin before the wall so the near plane cannot
+        // expose geometry through the camera when the player is close to it.
+        camera_fraction = std::fmax(0.15f, camera_hit.fraction - 0.04f);
+    }
+    camera.x = anchor_x + (desired_x - anchor_x) * camera_fraction;
+    camera.y = anchor_y + (desired_y - anchor_y) * camera_fraction;
+    camera.z = anchor_z + (desired_z - anchor_z) * camera_fraction;
     camera.yaw = state->yaw;
     camera.pitch = -0.12f;
     camera.projection.center_x = static_cast<float>(width_) * 0.5f;

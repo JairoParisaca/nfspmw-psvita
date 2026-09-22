@@ -45,6 +45,11 @@ public:
     bool sweep_contact(float from_x, float from_y, float from_z,
                       float to_x, float to_y, float to_z, float radius,
                       WorldContactHit* hit) const;
+    // Two-sided 3D segment test for chase-camera obstruction. It uses the
+    // same resident tiles but does not apply the car-height wall filter.
+    bool segment_contact(float from_x, float from_y, float from_z,
+                         float to_x, float to_y, float to_z,
+                         WorldContactHit* hit) const;
     static bool ground_query(void* context, float x, float y,
                              float previous_z, float* z);
     render::WorldRenderStats render(

@@ -151,6 +151,10 @@ presupuesto de memoria por tile separado para Vita3K.
   corrige el progreso de carrera cuando el impacto acorta el desplazamiento.
   La prueba host cubre normal, salida de una superposición, parada frontal y
   que las superficies de carretera no se traten como paredes.
+- La cámara chase ya comparte una consulta 3D de segmento contra los mismos
+  tiles residentes. Usa el impacto más cercano y deja un margen delante de la
+  pared, evitando que el punto de vista atraviese edificios o puentes sin
+  introducir un segundo mapa de colisión.
 - `tools/original_road_graph.py` deriva una red NFTR acotada desde los
   triángulos de carretera exportados del juego original. `DriveScreen` la
   carga de forma opcional y activa agentes deterministas sin copiar el pack

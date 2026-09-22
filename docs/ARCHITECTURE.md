@@ -130,6 +130,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   normal vertical, obtiene una sección 2D de cada pared y limita el barrido a
   8.192 candidatos y 24 m. `DriveRuntime` aplica dos círculos laterales y uno
   central, desliza sobre la normal y sincroniza el avance de `RaceRuntime`.
+- `WorldRuntime::segment_contact` hace la prueba 3D de dos caras que necesita
+  la cámara chase; `DriveScreen` acorta el segmento con un margen fijo cuando
+  encuentra una pared, de modo que cámara y vehículo consultan la misma
+  residencia sin duplicar geometría.
 - `render/world_map` dibuja segmentos y marcadores sobre `RasterTarget` con
   clipping Liang-Barsky y buffers del llamador. Puede recibir datos de NFTR o
   NFR1 desde una capa de aplicación y conservar el mismo backend portable del

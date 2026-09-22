@@ -220,6 +220,62 @@ bool world_triangle_contact(const TilePackTriangle& triangle,
     return true;
 }
 
+bool segment_triangle_contact(const TilePackTriangle& triangle,
+                              float from_x, float from_y, float from_z,
+                              float to_x, float to_y, float to_z,
+                              WorldContactHit& hit) {
+    const float edge_one_x = triangle.position[3] - triangle.position[0];
+    const float edge_one_y = triangle.position[4] - triangle.position[1];
+    const float edge_one_z = triangle.position[5] - triangle.position[2];
+    const float edge_two_x = triangle.position[6] - triangle.position[0];
+    const float edge_two_y = triangle.position[7] - triangle.position[1];
+    const float edge_two_z = triangle.position[8] - triangle.position[2];
+    const float ray_x = to_x - from_x;
+    const float ray_y = to_y - from_y;
+    const float ray_z = to_z - from_z;
+    const float cross_x = ray_y * edge_two_z - ray_z * edge_two_y;
+    const float cross_y = ray_z * edge_two_x - ray_x * edge_two_z;
+    const float cross_z = ray_x * edge_two_y - ray_y * edge_two_x;
+    const float determinant = edge_one_x * cross_x +
+                              edge_one_y * cross_y +
+                              edge_one_z * cross_z;
+    if (!std::isfinite(determinant) || std::fabs(determinant) < 1.0e-7f) {
+        return false;
+    }
+    const float inverse = 1.0f / determinant;
+    const float offset_x = from_x - triangle.position[0];
+    const float offset_y = from_y - triangle.position[1];
+    const float offset_z = from_z - triangle.position[2];
+    const float first_barycentric = (offset_x * cross_x +
+                                     offset_y * cross_y +
+                                     offset_z * cross_z) * inverse;
+    if (first_barycentric < 0.0f || first_barycentric > 1.0f) {
+        return false;
+    }
+    const float second_cross_x = offset_y * edge_one_z -
+                                 offset_z * edge_one_y;
+    const float second_cross_y = offset_z * edge_one_x -
+                                 offset_x * edge_one_z;
+    const float second_cross_z = offset_x * edge_one_y -
+                                 offset_y * edge_one_x;
+    const float second_barycentric = (ray_x * second_cross_x +
+                                      ray_y * second_cross_y +
+                                      ray_z * second_cross_z) * inverse;
+    if (second_barycentric < 0.0f ||
+        first_barycentric + second_barycentric > 1.0f) {
+        return false;
+    }
+    const float fraction = (edge_two_x * second_cross_x +
+                            edge_two_y * second_cross_y +
+                            edge_two_z * second_cross_z) * inverse;
+    if (!std::isfinite(fraction) || fraction < 0.0f || fraction > 1.0f) {
+        return false;
+    }
+    hit.collided = true;
+    hit.fraction = fraction;
+    return true;
+}
+
 bool sample_ground_triangle(const TilePackTriangle& triangle, float x, float y,
                             float previous_z, float& height, float& delta) {
     const float ax = triangle.position[0];
@@ -434,6 +490,75 @@ bool WorldRuntime::sweep_contact(float from_x, float from_y, float from_z,
             WorldContactHit candidate{};
             if (world_triangle_contact(triangle, from_x, from_y, from_z,
                                        to_x, to_y, to_z, radius, candidate) &&
+                (!hit->collided || candidate.fraction < hit->fraction)) {
+                *hit = candidate;
+            }
+        }
+    }
+    return hit->collided;
+}
+
+bool WorldRuntime::segment_contact(float from_x, float from_y, float from_z,
+                                   float to_x, float to_y, float to_z,
+                                   WorldContactHit* hit) const {
+    if (!is_open() || slots_ == nullptr || hit == nullptr ||
+        !std::isfinite(from_x) || !std::isfinite(from_y) ||
+        !std::isfinite(from_z) || !std::isfinite(to_x) ||
+        !std::isfinite(to_y) || !std::isfinite(to_z)) {
+        return false;
+    }
+    *hit = {};
+    const float minimum_x = std::fmin(from_x, to_x);
+    const float maximum_x = std::fmax(from_x, to_x);
+    const float minimum_y = std::fmin(from_y, to_y);
+    const float maximum_y = std::fmax(from_y, to_y);
+    const float minimum_z = std::fmin(from_z, to_z);
+    const float maximum_z = std::fmax(from_z, to_z);
+    const int minimum_tile_x = static_cast<int>(std::floor(minimum_x / 128.0f));
+    const int maximum_tile_x = static_cast<int>(std::floor(maximum_x / 128.0f));
+    const int minimum_tile_y = static_cast<int>(std::floor(minimum_y / 128.0f));
+    const int maximum_tile_y = static_cast<int>(std::floor(maximum_y / 128.0f));
+    constexpr unsigned kContactTriangleBudget = 8192;
+    unsigned candidate_count = 0;
+    for (std::size_t slot_index = 0; slot_index < slot_capacity_; ++slot_index) {
+        const TileSlot& slot = slots_[slot_index];
+        if (!slot.loaded || slot.payload == nullptr ||
+            slot.coord.x < minimum_tile_x || slot.coord.x > maximum_tile_x ||
+            slot.coord.y < minimum_tile_y || slot.coord.y > maximum_tile_y) {
+            continue;
+        }
+        const auto* tile = static_cast<const TilePackTile*>(slot.payload);
+        for (std::uint32_t triangle_index = 0;
+             triangle_index < tile->info.world_count; ++triangle_index) {
+            const TilePackTriangle& triangle = tile->world[triangle_index];
+            float triangle_minimum_x = triangle.position[0];
+            float triangle_maximum_x = triangle.position[0];
+            float triangle_minimum_y = triangle.position[1];
+            float triangle_maximum_y = triangle.position[1];
+            float triangle_minimum_z = triangle.position[2];
+            float triangle_maximum_z = triangle.position[2];
+            for (unsigned vertex = 1; vertex < 3; ++vertex) {
+                const float x = triangle.position[vertex * 3u];
+                const float y = triangle.position[vertex * 3u + 1u];
+                const float z = triangle.position[vertex * 3u + 2u];
+                triangle_minimum_x = std::fmin(triangle_minimum_x, x);
+                triangle_maximum_x = std::fmax(triangle_maximum_x, x);
+                triangle_minimum_y = std::fmin(triangle_minimum_y, y);
+                triangle_maximum_y = std::fmax(triangle_maximum_y, y);
+                triangle_minimum_z = std::fmin(triangle_minimum_z, z);
+                triangle_maximum_z = std::fmax(triangle_maximum_z, z);
+            }
+            if (triangle_maximum_x < minimum_x || triangle_minimum_x > maximum_x ||
+                triangle_maximum_y < minimum_y || triangle_minimum_y > maximum_y ||
+                triangle_maximum_z < minimum_z || triangle_minimum_z > maximum_z) {
+                continue;
+            }
+            if (++candidate_count > kContactTriangleBudget) {
+                return hit->collided;
+            }
+            WorldContactHit candidate{};
+            if (segment_triangle_contact(triangle, from_x, from_y, from_z,
+                                         to_x, to_y, to_z, candidate) &&
                 (!hit->collided || candidate.fraction < hit->fraction)) {
                 *hit = candidate;
             }
