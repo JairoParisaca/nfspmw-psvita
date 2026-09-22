@@ -691,6 +691,43 @@ void test_race_route() {
     assert(!traffic_graph.load((root / "traffic_bad.nft").string().c_str()));
 
     assert(traffic_graph.load((root / "traffic.nft").string().c_str()));
+    nfsmw::drive::TrafficRoad direction_roads[4]{};
+    direction_roads[0].start = {0.0f, 0.0f, 0.0f};
+    direction_roads[0].end = {0.0f, 10.0f, 0.0f};
+    direction_roads[0].next[0] = 1;
+    direction_roads[1].start = {0.0f, 10.0f, 0.0f};
+    direction_roads[1].end = {0.0f, 30.0f, 0.0f};
+    direction_roads[1].next[0] = 2;
+    direction_roads[2].start = {0.0f, 30.0f, 0.0f};
+    direction_roads[2].end = {0.0f, 40.0f, 0.0f};
+    direction_roads[2].next[0] = 3;
+    direction_roads[3].start = {0.0f, 40.0f, 0.0f};
+    direction_roads[3].end = {0.0f, 0.0f, 0.0f};
+    direction_roads[3].next[0] = 0;
+    {
+        std::ofstream traffic(root / "traffic_direction.nft", std::ios::binary);
+        traffic.write("NFTR", 4);
+        write_binary(traffic, static_cast<std::uint32_t>(1));
+        write_binary(traffic, static_cast<std::uint32_t>(4));
+        traffic.write(reinterpret_cast<const char*>(direction_roads),
+                      sizeof(direction_roads));
+    }
+    nfsmw::drive::TrafficRoad direction_storage[4]{};
+    nfsmw::drive::TrafficGraph direction_graph(direction_storage, 4);
+    assert(direction_graph.load((root / "traffic_direction.nft").string().c_str()));
+    nfsmw::drive::TrafficAgent direction_agent{};
+    nfsmw::drive::TrafficSimulation direction_traffic(
+        &direction_agent, 1, &direction_graph, {}, {200.0f, 1.7f, 8});
+    nfsmw::drive::VehicleState direction_player{};
+    direction_player.position = {0.0f, 20.0f, 0.0f};
+    direction_player.yaw = 0.0f;
+    std::uint32_t direction_seed = 0;
+    assert(direction_traffic.spawn_auto(
+        direction_player, direction_seed,
+        {5.0f, 25.0f, 8.0f, 1.0f, 1.0f, 9.0f, 4}, 0, flat_ground));
+    assert(direction_traffic.agent(0) != nullptr);
+    assert(direction_traffic.agent(0)->vehicle.position.y >
+           direction_player.position.y);
     nfsmw::drive::TrafficAgent auto_agents[1]{};
     nfsmw::drive::TrafficSimulation auto_traffic(
         auto_agents, 1, &traffic_graph, {}, {200.0f, 1.7f, 8});
