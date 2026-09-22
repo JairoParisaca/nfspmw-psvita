@@ -42,6 +42,12 @@ public:
     const RaceGate* gate(std::size_t index) const;
     const RaceGate* next_gate(float progress) const;
     bool sample(float distance, Point3& position, float* yaw = nullptr) const;
+    // Projects a vehicle position onto a bounded neighborhood of the route.
+    // Heading participates in the score so overlapping outbound/return lanes
+    // do not silently swap branches after a wall correction.
+    bool project(const Point3& position, float vehicle_yaw,
+                 float distance_hint, float max_distance,
+                 float& projected_distance) const;
 
 private:
     bool read_exact(platform::FileHandle file, void* output,

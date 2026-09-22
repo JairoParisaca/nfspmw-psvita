@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace nfsmw::drive {
 namespace {
@@ -188,6 +189,78 @@ bool RaceRoute::sample(float distance, Point3& position, float* yaw) const {
     if (yaw != nullptr) {
         *yaw = std::atan2(right.x - left.x, right.y - left.y);
     }
+    return true;
+}
+
+bool RaceRoute::project(const Point3& position, float vehicle_yaw,
+                        float distance_hint, float max_distance,
+                        float& projected_distance) const {
+    if (!loaded_ || point_count_ < 2u || !valid_point(position) ||
+        !finite(vehicle_yaw) || !finite(distance_hint) ||
+        !finite(max_distance) || max_distance <= 0.0f) {
+        return false;
+    }
+    distance_hint = distance_hint < 0.0f ? 0.0f :
+        distance_hint > total_length_ ? total_length_ : distance_hint;
+    max_distance = max_distance > 300.0f ? 300.0f : max_distance;
+    const float forward_x = std::sin(vehicle_yaw);
+    const float forward_y = std::cos(vehicle_yaw);
+    std::size_t center = 0;
+    while (center + 1u < point_count_ - 1u &&
+           cumulative_lengths_[center + 1u] < distance_hint) {
+        ++center;
+    }
+    std::size_t begin = center;
+    while (begin > 0u && distance_hint - cumulative_lengths_[begin] <
+                               max_distance) {
+        --begin;
+    }
+    std::size_t end = center + 1u;
+    while (end + 1u < point_count_ &&
+           cumulative_lengths_[end] - distance_hint < max_distance) {
+        ++end;
+    }
+    float best_score = std::numeric_limits<float>::infinity();
+    float best_distance = distance_hint;
+    for (std::size_t index = begin; index < end; ++index) {
+        const Point3& left = points_[index];
+        const Point3& right = points_[index + 1u];
+        const float dx = right.x - left.x;
+        const float dy = right.y - left.y;
+        const float dz = right.z - left.z;
+        const float length_squared = dx * dx + dy * dy + dz * dz;
+        if (!finite(length_squared) || length_squared <= 0.000001f) {
+            continue;
+        }
+        const float along = ((position.x - left.x) * dx +
+                             (position.y - left.y) * dy +
+                             (position.z - left.z) * dz) / length_squared;
+        const float t = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+        const Point3 candidate{
+            left.x + dx * t, left.y + dy * t, left.z + dz * t};
+        const float error_x = position.x - candidate.x;
+        const float error_y = position.y - candidate.y;
+        const float error_z = position.z - candidate.z;
+        const float distance = cumulative_lengths_[index] +
+            std::sqrt(length_squared) * t;
+        if (!finite(distance) || std::fabs(distance - distance_hint) >
+                                      max_distance) {
+            continue;
+        }
+        const float segment_length_xy = std::hypot(dx, dy);
+        const float alignment = segment_length_xy > 0.001f
+            ? (dx * forward_x + dy * forward_y) / segment_length_xy : 0.0f;
+        const float score = error_x * error_x + error_y * error_y +
+            error_z * error_z + 12.0f * (1.0f - alignment);
+        if (finite(score) && score < best_score) {
+            best_score = score;
+            best_distance = distance;
+        }
+    }
+    if (!finite(best_score)) {
+        return false;
+    }
+    projected_distance = best_distance;
     return true;
 }
 

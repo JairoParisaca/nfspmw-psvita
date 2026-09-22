@@ -99,9 +99,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
 - `drive/race_opponent_runtime` mantiene un rival por ruta en estado fijo. Usa
   los parámetros `opponent_start`/`opponent_lateral` de NFR1, anticipa curvas
   con muestras limitadas, cede al jugador y revierte brevemente el vehículo
-  cuando detecta que su desplazamiento real quedó atascado. No modifica
-  `RaceRuntime`, por lo que carrera, tráfico y persecución conservan sus
-  presupuestos independientes.
+  cuando detecta que su desplazamiento real quedó atascado. Después de cada
+  paso proyecta la posición corregida sobre una ventana orientada de la ruta,
+  de modo que una pared no regala progreso ni cambia una rama de ida/vuelta.
+  No modifica `RaceRuntime`, por lo que carrera, tráfico y persecución
+  conservan sus presupuestos independientes.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
   desbloqueos y límites antes de exponer descriptores a la aplicación; las

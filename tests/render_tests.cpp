@@ -648,6 +648,11 @@ void test_race_route() {
     assert(race.sample(150.0f, sampled, &yaw));
     assert(std::fabs(sampled.x - 150.0f) < 0.001f &&
            std::fabs(yaw - 1.5707963f) < 0.001f);
+    nfsmw::drive::Point3 offset_position{150.0f, 3.0f, 0.0f};
+    float projected_distance = 0.0f;
+    assert(race.project(offset_position, 1.5707963f, 150.0f, 32.0f,
+                        projected_distance));
+    assert(std::fabs(projected_distance - 150.0f) < 0.01f);
     assert(race.next_gate(50.0f) == race.gate(0));
     assert(race.next_gate(100.0f) == nullptr);
 

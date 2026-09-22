@@ -209,7 +209,9 @@ presupuesto de memoria por tile separado para Vita3K.
   modelos NFCT/NFAW acotados para RAZOR, RONNIE y BULL; `DriveScreen` elige el
   modelo por oponente desde `WORLD/OPPONENTS/` y conserva el rival procedural
   si falta. Los presets de conducción individuales y el mapeo de barreras a
-  instancias del mundo siguen siendo extensiones separadas.
+  instancias del mundo siguen siendo extensiones separadas. `RaceRoute::project`
+  usa posición y orientación reales después de cada paso para mantener el
+  progreso dentro de la rama correcta cuando el mundo corrige una pared.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
   frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y

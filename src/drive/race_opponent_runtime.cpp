@@ -205,8 +205,27 @@ void RaceOpponentRuntime::update(const VehicleState& player,
         return;
     }
     if (result.status != VehicleStepStatus::Advanced) return;
-    state_.route_distance = clamp(
-        state_.route_distance + result.signed_distance, 0.0f, total);
+    const float previous_distance = state_.route_distance;
+    const float predicted_distance = clamp(
+        previous_distance + result.signed_distance, 0.0f, total);
+    state_.route_distance = predicted_distance;
+    // Use the actual post-step position when a wall or ground correction
+    // changed the displacement. The heading term keeps overlapping return
+    // lanes from granting progress on the wrong branch.
+    float projected_distance = predicted_distance;
+    const float projection_window = std::fmax(
+        24.0f, std::fmin(80.0f, std::fabs(result.signed_distance) * 4.0f +
+            16.0f));
+    if (route_->project(state_.vehicle.position, state_.vehicle.yaw,
+                        predicted_distance, projection_window,
+                        projected_distance)) {
+        const float allowed_delta = std::fmax(
+            24.0f, std::fabs(result.signed_distance) * 3.0f + 12.0f);
+        if (std::fabs(projected_distance - previous_distance) <=
+                allowed_delta) {
+            state_.route_distance = clamp(projected_distance, 0.0f, total);
+        }
+    }
     state_.reverse_time = std::fmax(0.0f, state_.reverse_time - dt);
 
     const float moved = distance_xy(state_.vehicle.position, anchor_);
