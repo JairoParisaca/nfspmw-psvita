@@ -264,8 +264,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     for item in selected:
         add(item)
     # Four wheel instances preserve the same bounded layout used by Karl's
-    # traffic preparation, while the runtime can ignore pivots until wheel
-    # animation is enabled.
+    # traffic preparation; NFAW records the part for runtime wheel rotation.
     pivots = []
     for axle, y in enumerate((1.35, -1.35)):
         for side, x in enumerate((.72, -.72)):
