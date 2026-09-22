@@ -12,6 +12,9 @@ struct CareerSaveRecord {
     std::uint16_t wins = 0;
     std::uint16_t attempts = 0;
     std::uint8_t status = 0;
+    // Fixed-size timing table for the first career events. A zero means that
+    // the event has no recorded finish yet; the on-disk record remains 80 B.
+    std::uint32_t best_time_ms[5]{};
 };
 
 enum class CareerStoreStatus : std::uint8_t {
@@ -28,6 +31,9 @@ public:
     CareerStoreStatus load(const char* directory,
                            CareerSaveRecord& record) const;
     bool save(const char* directory, const CareerSaveRecord& record) const;
+    bool record_time(const char* directory, unsigned event_index,
+                     std::uint32_t milliseconds,
+                     CareerSaveRecord& updated) const;
 
 private:
     static constexpr unsigned kRecordBytes = 80;

@@ -126,6 +126,9 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   ranuras NFS1 de tamaño fijo con secuencia y CRC32, valida alias y límites al
   leer, conserva la ranura anterior si la última escritura queda corrupta y
   rechaza escribir cuando encuentra un slot inválido para no ocultar evidencia.
+  Los 20 bytes reservados del registro contienen cinco mejores tiempos en
+  milisegundos; `record_time` sólo reemplaza un récord por uno menor y vuelve a
+  pasar por la misma escritura alterna.
   La ruta se crea mediante la frontera de plataforma, de modo que el mismo
   formato puede usarse en host y Vita3K/Vita sin introducir asignaciones
   dinámicas ni importar partidas del PC.

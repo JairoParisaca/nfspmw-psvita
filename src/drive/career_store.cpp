@@ -55,6 +55,9 @@ bool CareerStore::valid(const CareerSaveRecord& record) {
         record.status > 3u) {
         return false;
     }
+    for (const std::uint32_t time : record.best_time_ms) {
+        if (time > 3600000u) return false;
+    }
     std::size_t length = 0;
     while (length < sizeof(record.alias) && record.alias[length] != '\0') {
         const unsigned char value =
@@ -113,6 +116,10 @@ int CareerStore::read_slot(const char* directory, unsigned slot,
     candidate.attempts = read_value<std::uint16_t>(bytes + 20);
     candidate.status = bytes[22];
     std::memcpy(candidate.alias, bytes + 24, sizeof(candidate.alias));
+    for (unsigned index = 0; index < 5u; ++index) {
+        candidate.best_time_ms[index] =
+            read_value<std::uint32_t>(bytes + 56u + index * 4u);
+    }
     if (candidate.sequence == 0u || !valid(candidate)) return -1;
     record = candidate;
     return 0;
@@ -174,6 +181,10 @@ bool CareerStore::save(const char* directory,
     write_value<std::uint16_t>(bytes + 20, requested.attempts);
     bytes[22] = requested.status;
     std::memcpy(bytes + 24, requested.alias, sizeof(requested.alias));
+    for (unsigned index = 0; index < 5u; ++index) {
+        write_value<std::uint32_t>(bytes + 56u + index * 4u,
+                                   requested.best_time_ms[index]);
+    }
     write_value<std::uint32_t>(bytes + 76, crc(bytes, 76u));
     char path[256]{};
     if (!path_for(path, sizeof(path), directory, target)) return false;
@@ -189,6 +200,27 @@ bool CareerStore::save(const char* directory,
            check.sequence == sequence + 1u &&
            check.completed_mask == requested.completed_mask &&
            std::strcmp(check.alias, requested.alias) == 0;
+}
+
+bool CareerStore::record_time(const char* directory, unsigned event_index,
+                              std::uint32_t milliseconds,
+                              CareerSaveRecord& updated) const {
+    updated = {};
+    if (event_index >= 5u || milliseconds == 0u ||
+        milliseconds > 3600000u) {
+        return false;
+    }
+    CareerSaveRecord current{};
+    if (load(directory, current) != CareerStoreStatus::Loaded) return false;
+    const std::uint32_t previous = current.best_time_ms[event_index];
+    if (previous != 0u && previous <= milliseconds) {
+        updated = current;
+        return true;
+    }
+    current.best_time_ms[event_index] = milliseconds;
+    if (!save(directory, current)) return false;
+    return load(directory, updated) == CareerStoreStatus::Loaded &&
+           updated.best_time_ms[event_index] == milliseconds;
 }
 
 } // namespace nfsmw::drive

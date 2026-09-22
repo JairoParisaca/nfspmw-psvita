@@ -1251,6 +1251,7 @@ void test_career_store() {
     saved.wins = 2u;
     saved.attempts = 3u;
     saved.status = 1u;
+    saved.best_time_ms[0] = 125000u;
     assert(store.save(root.string().c_str(), saved));
     saved.completed_mask = 7u;
     saved.current_event = 3u;
@@ -1261,10 +1262,18 @@ void test_career_store() {
            nfsmw::drive::CareerStoreStatus::Loaded);
     assert(loaded.sequence == 2u && loaded.completed_mask == 7u &&
            loaded.current_event == 3u &&
-           std::strcmp(loaded.alias, "JAIRO") == 0);
+           std::strcmp(loaded.alias, "JAIRO") == 0 &&
+           loaded.best_time_ms[0] == 125000u);
+
+    nfsmw::drive::CareerSaveRecord timed{};
+    assert(store.record_time(root.string().c_str(), 0u, 130000u, timed));
+    assert(timed.best_time_ms[0] == 125000u);
+    assert(store.record_time(root.string().c_str(), 0u, 110000u, timed));
+    assert(timed.best_time_ms[0] == 110000u);
+    assert(!store.record_time(root.string().c_str(), 5u, 100000u, timed));
 
     {
-        std::fstream corrupt(root / "career-1.nfs",
+        std::fstream corrupt(root / "career-0.nfs",
                              std::ios::in | std::ios::out | std::ios::binary);
         assert(corrupt.is_open());
         corrupt.seekp(40);
@@ -1273,12 +1282,14 @@ void test_career_store() {
     }
     assert(store.load(root.string().c_str(), loaded) ==
            nfsmw::drive::CareerStoreStatus::Loaded);
-    assert(loaded.sequence == 1u && loaded.completed_mask == 3u);
+    assert(loaded.sequence == 2u && loaded.completed_mask == 7u &&
+           loaded.best_time_ms[0] == 125000u);
     saved.completed_mask = 15u;
     assert(!store.save(root.string().c_str(), saved));
     assert(store.load(root.string().c_str(), loaded) ==
            nfsmw::drive::CareerStoreStatus::Loaded);
-    assert(loaded.sequence == 1u && loaded.completed_mask == 3u);
+    assert(loaded.sequence == 2u && loaded.completed_mask == 7u &&
+           loaded.best_time_ms[0] == 125000u);
     std::filesystem::remove_all(root);
 }
 

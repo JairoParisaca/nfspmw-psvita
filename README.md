@@ -77,9 +77,10 @@ con la misma física del jugador y exponer heat, contacto, escape y bust sin
 reservas dinámicas. `DriveScreen` dibuja un coche policial procedural cuando
 todavía no existe un modelo policial convertido.
 La progresión tiene además un `CareerStore` independiente de la simulación:
-guarda dos ranuras NFS1 de tamaño fijo con secuencia y CRC32, y usa la segunda
-ranura como respaldo si la última escritura se corrompe. El módulo está listo
-para conectarse al menú de Vita sin importar el formato de guardado de PC.
+guarda dos ranuras NFS1 de tamaño fijo con secuencia, CRC32 y cinco mejores
+tiempos por evento, y usa la ranura anterior como respaldo si la última
+escritura se corrompe. El módulo está listo para conectarse al menú de Vita
+sin importar el formato de guardado de PC.
 Las rutas NFR1 de Sprint y Circuit también activan `RaceOpponentRuntime`: el
 rival parte desde `opponent_start`, anticipa curvas, cede al jugador y usa una
 maniobra de reversa acotada cuando se atasca. Su progreso, velocidad y número
