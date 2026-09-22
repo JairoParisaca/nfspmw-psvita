@@ -60,22 +60,39 @@ dependencias descargadas:
    el resultado con `nfsmw_world_pack_probe`; las texturas por material quedan
    como extensión versionada.
 
-La ejecución sobre la instalación local generó 4.633 tiles y un pack de
-193.742.248 bytes. Conserva 53.102 instancias deduplicadas, 4.317.619
-triángulos transformados y 334.735 triángulos de carretera para consultas de
-suelo. El exportador dejó 24.675 instancias sin resolver porque no existe una
-plantilla estática segura para ellas; se registran en `world-export.json` en
-lugar de inventar geometría.
+La extensión texturizada ya está implementada con `--textured`: escribe
+`NFWI` versión 3 y `NFWT` versión 2, conserva UV por triángulo y convierte los
+hashes originales a 3.116 IDs compactos aceptados por `TilePackReader`. El
+pack completo ocupa 537.052.796 bytes y conserva 7.426.987 fragmentos
+espaciales; `WorldRuntime` lo abre y rasteriza con la misma cola acotada.
 
-También genera `world-materials.json` con 9.826 mallas disponibles (8.587 se
-usan en el pack) y sus índices de textura. El pack sigue usando colores
-diagnósticos, pero la manifestación separada deja lista la unión con
-TPK/`TextureCache` sin volver a recorrer el BUN.
+La ejecución completa sobre la instalación local generó 18.555 tiles y un pack
+geométrico de 329.097.160 bytes. Conserva 77.745 instancias deduplicadas,
+6.713.744 triángulos fuente y 636.082 triángulos de carretera para consultas
+de suelo. El escaneo adicional de grupos recuperó 19.794 mallas y dejó solo 38
+instancias sin plantilla; se registran en `world-export.json` en lugar de
+inventar geometría.
+
+También genera `world-materials.json` con los nombres, hashes originales e IDs
+compactos de textura de esas 19.794 mallas. El pack puede seguir usando
+colores diagnósticos cuando una imagen no está disponible; la manifestación
+separada evita volver a recorrer el BUN.
+
+`tools/original_world_texture_pack.py` añade el atlas externo NFTP que consume
+esos IDs: extrae DXT1/DXT3/DXT5, BGRA y paletas a RGBA8 reducido, limita cada
+imagen a 64 o 128 px y busca por hash exacto en todos los contenedores del
+juego. La instalación analizada entrega 3.090 de 3.116 materiales del mundo
+(186.508.288 bytes a 128 px); los 26 faltantes quedan registrados para no
+confundir una ausencia de datos con una textura válida. `package_vita.sh`
+puede copiar este atlas a `nfsmw/WORLD/TEXTURES` mediante
+`NFSMW_WORLD_TEXTURE_ROOT`.
 
 `nfsmw_original_world_runtime_smoke` abre ese pack con `WorldRuntime`, recorre
-los 4.633 tiles, comprueba límites y finitud, carga la primera vecindad y
-rasteriza una vista real. La última validación produjo 4.369 triángulos de
-entrada, 4.341 en cola, 849 dibujados y 21.767 píxeles no vacíos.
+los 18.555 tiles, comprueba límites y finitud, carga la primera vecindad y
+rasteriza una vista real. Si recibe la carpeta NFTP como segundo argumento,
+también resuelve los materiales del atlas durante el render; la validación del
+pack completo produjo 28 aciertos de textura y 30.747 píxeles no vacíos en la
+vecindad cargada.
 
 `tools/build_world_pipeline.ps1` reúne el indexador, el conversor, el probe y
 el smoke en una sola orden. `-MaxInstances` permite fabricar un pack pequeño
@@ -83,7 +100,8 @@ para iterar rápidamente sin cambiar el formato final.
 
 El conversor debe abortar ante índices fuera de rango, mallas con stride
 desconocido, coordenadas no finitas, celdas que superen el presupuesto o packs
-mayores de 512 MiB. Esos límites mantienen el streaming escalable en Vita3K.
+mayores de 768 MiB. El límite es del archivo externo; `TileStream` mantiene el
+presupuesto de memoria por tile separado para Vita3K.
 
 ### 4. Render del mundo y materiales
 

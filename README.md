@@ -127,20 +127,35 @@ $env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
 powershell -ExecutionPolicy Bypass -File tools\build_world_pipeline.ps1
 ```
 
-El parámetro opcional `-MaxInstances 100` produce un pack pequeño para una
-prueba rápida; la ejecución sin límite recorre toda la instalación.
+El parámetro opcional `-Textured` produce NFWI v3/NFWT v2 con UV e IDs de
+material compactos; sin ese parámetro se conserva el pack v2 de diagnóstico.
+`-MaxInstances 100` produce un pack pequeño para una prueba rápida; la
+ejecución sin límite recorre toda la instalación.
 
-La ejecución local validada produce 4.633 tiles, 53.102 instancias
-deduplicadas y un pack de 193.742.248 bytes. La prueba de runtime carga la
-vecindad del primer tile y rasteriza geometría real antes de que el backend
-Vita la consuma. `world-export.json` conserva el inventario, el origen y las
-limitaciones de esta primera versión: colores diagnósticos en lugar de
-materiales TPK, sin colisiones ni eventos dinámicos y 24.675 instancias que
-requieren resolver plantillas LOD adicionales.
-`world-materials.json` queda al lado del pack con 9.826 mallas disponibles (de
-las que 8.587 se usan en el pack), sus nombres y los índices de textura de
-cada descriptor; esa frontera permite
-añadir materiales reales sin rehacer el streaming geométrico.
+La ejecución completa sobre la instalación local produce 18.555 tiles, 77.745
+instancias deduplicadas y un pack geométrico de 329.097.160 bytes. El
+exportador descubre 19.794 mallas mediante 20.358 grupos válidos, conserva
+6.713.744 triángulos fuente y deja solo 38 instancias sin plantilla. La
+fragmentación por celdas se hace recortando los triángulos en sus límites, por
+lo que `TileStream` carga sectores acotados sin duplicar una cara completa en
+todas las celdas que atraviesa. `world-export.json` conserva el inventario, el
+origen y las limitaciones restantes: sin colisiones ni eventos dinámicos.
+`world-materials.json` queda al lado del pack con los nombres, hashes e índices
+de textura de las 19.794 mallas; esa frontera permite añadir materiales reales
+sin rehacer el streaming geométrico.
+Con `--textured`, el mismo mundo ocupa 537.052.796 bytes, conserva 7.426.987
+triángulos espaciales y 7.426.987 registros UV/material; el lector valida la
+versión 3 y mantiene el límite externo en 768 MiB sin cambiar la API de
+`WorldRuntime`.
+
+El extractor `tools/original_world_texture_pack.py` prepara el atlas NFTP
+desde los BPACK del juego. En la instalación local encontró 3.090 de los
+3.116 hashes del mundo, generó 186.508.288 bytes RGBA8 a 128 px y dejó los 26
+hashes restantes marcados como ausentes porque esta copia no contiene un TPK
+decodificable para ellos. El resultado queda en
+`$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v3`; se busca por hash
+exacto en `TRACKS`, `GLOBAL` y el resto de contenedores para poder completar
+recursos compartidos sin mezclar texturas de vehículos.
 
 La primera capa del streamer está en `nfsmw_stream_cache_test`: usa una cola
 priorizada (`High`, `Normal`, `Low`) y una caché LRU con presupuesto fijo en
@@ -548,6 +563,7 @@ el pack preparado junto a esos datos grandes sin meterlo en el VPK:
 ```bash
 NFSMW_COPY_MODE=drive \
 NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1" \
+NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v3" \
 tools/package_vita.sh \
   "/ruta/a/Need for Speed Most Wanted" \
   "$VITA_BUILD" \
@@ -555,8 +571,17 @@ tools/package_vita.sh \
 ```
 
 El empaquetador copia `world.nfi`, `world.nfp` y los informes opcionales a
-`$PACKAGE_ROOT/nfsmw/WORLD/`; el runtime Vita podrá abrir esa carpeta como
-raíz de `WorldRuntime` en la siguiente integración de la pantalla de juego.
+`$PACKAGE_ROOT/nfsmw/WORLD/`. Si se define `NFSMW_WORLD_TEXTURE_ROOT`, también
+copia `textures.nfi`, `textures.nft` y sus manifiestos a
+`$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/`; el runtime Vita podrá abrir ambos
+recursos desde la misma raíz en la siguiente integración de la pantalla de
+juego.
+
+El smoke acepta el atlas como segundo argumento opcional. Con la vecindad del
+primer tile del pack completo texturizado, la validación host cargó 28
+materiales desde NFTP, no tuvo fallos de lectura y rasterizó 30.747 píxeles.
+Esto comprueba la ruta UV → material → textura → rasterizador sin hacer que una
+textura faltante invalide el mundo.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:

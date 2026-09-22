@@ -13,6 +13,7 @@ COPY_MODE="${NFSMW_COPY_MODE:-minimal}"
 MENU_VEHICLE="${NFSMW_MENU_VEHICLE:-BMWM3GTRE46}"
 FRONTEND_PROBE_ROOT="${NFSMW_FRONTEND_PROBE_ROOT:-$WORK_ROOT/frontend-probe}"
 WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
+WORLD_TEXTURE_ROOT="${NFSMW_WORLD_TEXTURE_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
 # vita-mksfoex/vita-pack-vpk by name. Make the package step use the same SDK
@@ -33,6 +34,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Modo pista opcional: NFSMW_COPY_MODE=drive $0 <ruta-juego>" >&2
     echo "Modo completo opcional: NFSMW_COPY_MODE=all $0 <ruta-juego>" >&2
     echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/world-v1 $0 <ruta-juego>" >&2
+    echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v3 $0 <ruta-juego>" >&2
     exit 2
 fi
 
@@ -136,6 +138,26 @@ copy_optional_world_pack() {
         cp -f "$WORLD_PACK_ROOT/world-materials.json" "$PACKAGE_ROOT/nfsmw/WORLD/world-materials.json"
     fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
+}
+
+copy_optional_world_textures() {
+    if [[ -z "$WORLD_TEXTURE_ROOT" ]]; then
+        return 0
+    fi
+    if [[ ! -f "$WORLD_TEXTURE_ROOT/textures.nfi" ||
+          ! -f "$WORLD_TEXTURE_ROOT/textures.nft" ]]; then
+        echo "El pack de texturas debe contener textures.nfi y textures.nft: $WORLD_TEXTURE_ROOT" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES"
+    cp -f "$WORLD_TEXTURE_ROOT/textures.nfi" "$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/textures.nfi"
+    cp -f "$WORLD_TEXTURE_ROOT/textures.nft" "$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/textures.nft"
+    for metadata in texture-map.json textures.json; do
+        if [[ -f "$WORLD_TEXTURE_ROOT/$metadata" ]]; then
+            cp -f "$WORLD_TEXTURE_ROOT/$metadata" "$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/$metadata"
+        fi
+    done
+    echo "Pack de texturas espaciales copiado: $PACKAGE_ROOT/nfsmw/WORLD/TEXTURES"
 }
 
 copy_movie_candidate() {
@@ -270,6 +292,7 @@ fi
 # Vita reader still falls back to FrontB.lzc, so this remains optional.
 copy_optional_extracted_frontend
 copy_optional_world_pack
+copy_optional_world_textures
 
 vita-mksfoex \
     -s TITLE_ID=BALA00001 \

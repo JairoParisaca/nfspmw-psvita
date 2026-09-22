@@ -15,7 +15,9 @@ constexpr std::uint32_t kMaxWorldTriangles = 150000u;
 constexpr std::uint32_t kMaxRoadTriangles = 80000u;
 constexpr std::int32_t kMinCoordinate = -256;
 constexpr std::int32_t kMaxCoordinateExclusive = 256;
-constexpr std::uint64_t kMaxPackBytes = 512ull * 1024ull * 1024ull;
+// world.nfp is external streamed data; keep the per-tile allocation bounded
+// while allowing a complete textured Rockport pack to exceed 512 MiB.
+constexpr std::uint64_t kMaxPackBytes = 768ull * 1024ull * 1024ull;
 constexpr unsigned kIndexHeaderBytes = 16u;
 constexpr unsigned kIndexEntryBytes = 20u;
 constexpr unsigned kTileHeaderBytes = 16u;

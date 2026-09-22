@@ -3,9 +3,11 @@
 
 The converter is deliberately host-only and dependency-free.  It reads the
 user's original BUN through mmap, keeps geometry as bounded source ranges, and
-stores only transformed tile triangles in NFSMW_PORT_WORK_ROOT.  It does not
-copy source assets into the repository and it does not use the generated
-world.json/texture-map.json files from the reference port.
+stores only transformed tile triangles in NFSMW_PORT_WORK_ROOT.  With
+``--textured`` it also writes NFWI v3/NFWT v2 UV records and compact material
+IDs derived from the original texture tables.  It does not copy source assets
+into the repository and it does not use the generated world.json/texture-map
+files from the reference port.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ TEXTURES = 0x00134012
 DESCRIPTOR = 0x00134B02
 VERTEX_BUFFER = 0x00134B01
 INDEX_BUFFER = 0x00134B03
+TEXTURE_TABLE = 0x00134012
 MATERIAL = 0x00134C02
 SCENERY_INFO = 0x00034102
 SCENERY_INSTANCES = 0x00034103
@@ -41,10 +44,14 @@ CELL = 128.0
 CELL_INT = 128
 MAX_WORLD_TRIANGLES = 150_000
 MAX_ROAD_TRIANGLES = 80_000
-MAX_PACK_BYTES = 512 * 1024 * 1024
+# The pack is streamed by tile, so the file may exceed Vita's per-tile RAM
+# budget. Keep a generous external-data ceiling while retaining 32-bit offsets.
+MAX_PACK_BYTES = 768 * 1024 * 1024
 TRIANGLE_STRUCT = struct.Struct("<9fI")
+UV_STRUCT = struct.Struct("<6fI")
 ROOT_MAGIC = struct.pack("<I", WORLD_ROOT)
 SCENERY_MAGIC = struct.pack("<I", SCENERY)
+GROUP_MAGIC = struct.pack("<I", GROUP)
 
 
 def u32(data: mmap.mmap, offset: int) -> int:
@@ -162,6 +169,7 @@ class Mesh:
     index_offset: int
     index_bytes: int
     material_names: tuple[str, ...]
+    texture_hashes: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -187,6 +195,7 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
                key: int, name: str) -> Mesh | None:
     descriptors: list[Descriptor] = []
     material_names: list[str] = []
+    texture_hashes: list[int] = []
     stream_ranges: list[tuple[int, int]] = []
     index_offset = 0
     index_bytes = 0
@@ -194,6 +203,11 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
     stream = 0
 
     for tag, payload, end in chunks(data, group_payload, group_end):
+        if tag == TEXTURE_TABLE and (end - payload) % 8 == 0:
+            texture_hashes = [
+                u32(data, cursor) for cursor in range(payload, end, 8)
+            ]
+            continue
         if tag != GEOMETRY:
             continue
         for mesh_tag, mesh_payload, mesh_end in chunks(data, payload, end):
@@ -218,7 +232,11 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
                             triangles=triangles,
                             index_offset=u32(data, cursor + 0x44),
                             index_count=index_count,
-                            texture_index=u32(data, cursor + 24),
+                            # The texture-table slot is a byte in the
+                            # original 0x68-byte descriptor. Reading a u32
+                            # here turns the 0x11 alignment bytes into bogus
+                            # material IDs and loses most diffuse bindings.
+                            texture_index=data[cursor + 24],
                         )
                     )
             elif mesh_tag == VERTEX_BUFFER:
@@ -229,6 +247,12 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
                 if (mesh_end - begin) % 2 == 0:
                     index_offset = begin
                     index_bytes = mesh_end - begin
+            elif mesh_tag == TEXTURE_TABLE:
+                if (mesh_end - mesh_payload) % 8 == 0:
+                    texture_hashes = [
+                        u32(data, cursor)
+                        for cursor in range(mesh_payload, mesh_end, 8)
+                    ]
             elif mesh_tag == MATERIAL:
                 candidate = first_printable_run(data, mesh_payload, mesh_end)
                 if candidate and candidate not in material_names:
@@ -258,7 +282,7 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
            for descriptor in descriptors):
         return None
     return Mesh(key, name, tuple(descriptors), tuple(streams), index_offset,
-                index_bytes, tuple(material_names))
+                index_bytes, tuple(material_names), tuple(texture_hashes))
 
 
 def parse_group(data: mmap.mmap, payload: int, end: int) -> Mesh | None:
@@ -295,6 +319,36 @@ def walk_objects(data: mmap.mmap, begin: int, end: int,
                 output.setdefault(mesh.key, mesh)
         elif tag in (WORLD_ROOT, WORLD_META):
             walk_objects(data, payload, chunk_end, output, depth + 1)
+
+
+def scan_standalone_groups(data: mmap.mmap,
+                           output: dict[int, Mesh]) -> tuple[int, int]:
+    """Recover valid object groups stored beside the validated world roots.
+
+    The PC STREAM bundle contains a second flat group pool. Scenery records
+    reference those keys directly, so restricting discovery to WORLD_ROOT
+    descendants leaves a large fraction of Rockport unresolved. Each candidate
+    is still bounded by its chunk size and parsed through the same geometry
+    validator; malformed or coincidental marker bytes are ignored.
+    """
+    candidates = 0
+    parsed = 0
+    cursor = data.find(GROUP_MAGIC)
+    while cursor >= 0:
+        if cursor + 8 <= len(data):
+            size = u32(data, cursor + 4)
+            end = cursor + 8 + size
+            if 0x40 <= size <= 16 * 1024 * 1024 and end <= len(data):
+                candidates += 1
+                try:
+                    mesh = parse_group(data, cursor + 8, end)
+                except (ValueError, struct.error):
+                    mesh = None
+                if mesh is not None:
+                    output.setdefault(mesh.key, mesh)
+                    parsed += 1
+        cursor = data.find(GROUP_MAGIC, cursor + 4)
+    return candidates, parsed
 
 
 def valid_root(data: mmap.mmap, offset: int) -> int | None:
@@ -442,6 +496,21 @@ def transform_vertex(data: mmap.mmap, stream: VertexStream, index: int,
     return result
 
 
+def read_vertex_uv(data: mmap.mmap, stream: VertexStream,
+                   index: int) -> tuple[float, float] | None:
+    """Read the original diffuse UV from a validated world vertex stream."""
+    if index < 0 or stream.stride < 24 or index * stream.stride + stream.stride > stream.bytes:
+        return None
+    offset = 16 if stream.stride == 24 else 28
+    if index * stream.stride + offset + 8 > stream.bytes:
+        return None
+    cursor = stream.offset + index * stream.stride + offset
+    uv = struct.unpack_from("<2f", data, cursor)
+    if not all(math.isfinite(value) and abs(value) <= 65536 for value in uv):
+        return None
+    return uv
+
+
 def color_for(name: str, road: bool) -> int:
     upper = name.upper()
     if road or "ROAD" in upper or upper.startswith("TRN"):
@@ -453,28 +522,98 @@ def color_for(name: str, road: bool) -> int:
     return 0xFF9A927E
 
 
+def clip_polygon(poly: list[list[float]], axis: int, edge: float,
+                 greater: bool) -> list[list[float]]:
+    """Clip XYZ/UV polygon against one tile edge."""
+    if not poly:
+        return []
+    output: list[list[float]] = []
+    for current, following in zip(poly, poly[1:] + poly[:1]):
+        current_inside = (current[axis] >= edge if greater
+                          else current[axis] <= edge)
+        following_inside = (following[axis] >= edge if greater
+                            else following[axis] <= edge)
+        if current_inside:
+            output.append(current)
+        if current_inside != following_inside:
+            denominator = following[axis] - current[axis]
+            if abs(denominator) < 1e-12:
+                continue
+            ratio = (edge - current[axis]) / denominator
+            point = [current[index] + ratio *
+                     (following[index] - current[index])
+                     for index in range(5)]
+            point[axis] = edge
+            output.append(point)
+    return output
+
+
+def append_fragment(tiles: dict[tuple[int, int], list[bytearray]],
+                    tile_x: int, tile_y: int,
+                    points: Sequence[Sequence[float]], color: int,
+                    road: bool, material: int, textured: bool,
+                    counters: dict) -> None:
+    vertices = [tuple(point[index] for index in range(3)) for point in points]
+    wire = TRIANGLE_STRUCT.pack(*(value for vertex in vertices for value in vertex),
+                                color)
+    tile = tiles.setdefault((tile_x, tile_y),
+                            [bytearray(), bytearray(), bytearray()])
+    tile[0].extend(wire)
+    # Roads remain visible in the world stream and are duplicated in the
+    # dedicated ground-support stream for cheap physics queries.
+    if road:
+        tile[1].extend(wire)
+    if textured:
+        uv_values = tuple(component for point in points for component in point[3:5])
+        tile[2].extend(UV_STRUCT.pack(*uv_values, material))
+    counters["spatial_fragments"] += 1
+
+
 def append_triangle(tiles: dict[tuple[int, int], list[bytearray]],
                     vertices: Sequence[tuple[float, float, float]],
-                    color: int, road: bool, counters: dict) -> None:
+                    color: int, road: bool, counters: dict,
+                    uv: Sequence[float] | None, material: int,
+                    textured: bool) -> None:
     minimum_x = math.floor(min(v[0] for v in vertices) / CELL)
     maximum_x = math.floor(max(v[0] for v in vertices) / CELL)
     minimum_y = math.floor(min(v[1] for v in vertices) / CELL)
     maximum_y = math.floor(max(v[1] for v in vertices) / CELL)
-    if maximum_x - minimum_x > 64 or maximum_y - minimum_y > 64:
+    cell_count = (maximum_x - minimum_x + 1) * (maximum_y - minimum_y + 1)
+    if cell_count > 16384:
         counters["oversized_triangles"] += 1
         return
-    wire = TRIANGLE_STRUCT.pack(*(value for vertex in vertices for value in vertex), color)
+    uv_values = tuple(uv or (0.0,) * 6)
+    source = [[vertices[index][0], vertices[index][1], vertices[index][2],
+               uv_values[index * 2], uv_values[index * 2 + 1]]
+              for index in range(3)]
+    if minimum_x == maximum_x and minimum_y == maximum_y:
+        append_fragment(tiles, minimum_x, minimum_y, source, color, road,
+                        material, textured, counters)
+        return
     for tile_x in range(minimum_x, maximum_x + 1):
         for tile_y in range(minimum_y, maximum_y + 1):
-            tile = tiles.setdefault((tile_x, tile_y), [bytearray(), bytearray()])
-            # Roads remain visible in the world stream and are duplicated in
-            # the dedicated ground-support stream for cheap physics queries.
-            tile[0].extend(wire)
-            if road:
-                tile[1].extend(wire)
+            polygon = source
+            for axis, edge, greater in (
+                    (0, tile_x * CELL, True),
+                    (0, (tile_x + 1) * CELL, False),
+                    (1, tile_y * CELL, True),
+                    (1, (tile_y + 1) * CELL, False)):
+                polygon = clip_polygon(polygon, axis, edge, greater)
+                if len(polygon) < 3:
+                    break
+            for fan in range(1, len(polygon) - 1):
+                fragment = (polygon[0], polygon[fan], polygon[fan + 1])
+                owner_x = math.floor(sum(point[0] for point in fragment) /
+                                     (3.0 * CELL))
+                owner_y = math.floor(sum(point[1] for point in fragment) /
+                                     (3.0 * CELL))
+                if owner_x == tile_x and owner_y == tile_y:
+                    append_fragment(tiles, tile_x, tile_y, fragment, color,
+                                    road, material, textured, counters)
 
 
-def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
+def export(game_root: Path, output: Path, max_instances: int | None,
+           textured: bool) -> dict:
     source = game_root / "TRACKS" / "STREAML2RA.BUN"
     if not source.is_file():
         raise FileNotFoundError(source)
@@ -489,6 +628,7 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             end = offset + 8 + size
             if body is not None and body < end:
                 walk_objects(data, body, end, meshes)
+        group_candidates, standalone_groups = scan_standalone_groups(data, meshes)
         instances, scenery_report = resolve_instances(data, meshes)
         unresolved = scenery_report["unresolved"]
         resolved = [item for item in instances if item.key in meshes]
@@ -496,6 +636,18 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             resolved = resolved[:max_instances]
         if not resolved:
             raise RuntimeError("no scenery instance could be resolved to a mesh")
+
+        texture_hashes = sorted({texture_hash
+                                 for mesh in meshes.values()
+                                 for texture_hash in mesh.texture_hashes
+                                 if texture_hash != 0})
+        if len(texture_hashes) > 4095:
+            raise RuntimeError(
+                f"world material table exceeds 4095 IDs: {len(texture_hashes)}")
+        texture_material_ids = {
+            texture_hash: index + 1
+            for index, texture_hash in enumerate(texture_hashes)
+        }
 
         minimum = [float("inf")] * 3
         maximum = [float("-inf")] * 3
@@ -525,7 +677,13 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             "oversized_triangles": 0,
             "unresolved_instances": unresolved,
             "templates": 0,
+            "group_candidates": group_candidates,
+            "standalone_groups": standalone_groups,
             "road_triangles": 0,
+            "spatial_fragments": 0,
+            "textured_triangles": 0,
+            "invalid_uv_triangles": 0,
+            "resolved_material_triangles": 0,
         }
         for key, item_group in grouped.items():
             mesh = meshes[key]
@@ -556,6 +714,40 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
                         if not valid:
                             counters["invalid_vertices"] += 1
                             continue
+                        uv_values: list[float] | None = None
+                        material = 0
+                        if textured:
+                            raw_uvs = [read_vertex_uv(data, stream, index)
+                                       for index in indices]
+                            if any(value is None for value in raw_uvs):
+                                counters["invalid_uv_triangles"] += 1
+                            else:
+                                uv_points = [value for value in raw_uvs
+                                             if value is not None]
+                                base_u = math.floor(min(value[0]
+                                                        for value in uv_points))
+                                base_v = math.floor(min(value[1]
+                                                        for value in uv_points))
+                                uv_values = [component
+                                             for value in uv_points
+                                             for component in
+                                             (value[0] - base_u,
+                                              value[1] - base_v)]
+                                if not all(math.isfinite(value) and
+                                           abs(value) <= 4096
+                                           for value in uv_values):
+                                    uv_values = None
+                                    counters["invalid_uv_triangles"] += 1
+                                else:
+                                    counters["textured_triangles"] += 1
+                                    if (0 <= descriptor.texture_index <
+                                            len(mesh.texture_hashes)):
+                                        texture_hash = mesh.texture_hashes[
+                                            descriptor.texture_index]
+                                        material = texture_material_ids.get(
+                                            texture_hash, 0)
+                                    if material != 0:
+                                        counters["resolved_material_triangles"] += 1
                         vertices = []
                         for index in indices:
                             vertex = transform_vertex(data, stream, index, matrix,
@@ -576,7 +768,8 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
                         if sum(value * value for value in cross) <= 1e-8:
                             counters["degenerate_triangles"] += 1
                             continue
-                        append_triangle(tiles, vertices, color, road, counters)
+                        append_triangle(tiles, vertices, color, road, counters,
+                                        uv_values, material, textured)
                         counters["triangles"] += 1
                         if road:
                             counters["road_triangles"] += 1
@@ -585,9 +778,12 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
         pack_offset = 0
         pack_path = output / "world.nfp"
         with pack_path.open("wb") as pack:
-            for (tile_x, tile_y), (world, road) in sorted(tiles.items()):
+            for (tile_x, tile_y), (world, road, uvdata) in sorted(tiles.items()):
                 world_count = len(world) // TRIANGLE_STRUCT.size
                 road_count = len(road) // TRIANGLE_STRUCT.size
+                if textured and len(uvdata) != world_count * UV_STRUCT.size:
+                    raise RuntimeError(
+                        f"UV/world count mismatch ({tile_x},{tile_y})")
                 if world_count > MAX_WORLD_TRIANGLES or road_count > MAX_ROAD_TRIANGLES:
                     raise RuntimeError(
                         f"tile budget exceeded ({tile_x},{tile_y}): "
@@ -595,18 +791,22 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
                     )
                 if world_count == 0 and road_count == 0:
                     continue
-                record = struct.pack("<4sIII", b"NFWT", 1, world_count, road_count)
+                record = struct.pack("<4sIII", b"NFWT", 2 if textured else 1,
+                                     world_count, road_count)
                 table.append((tile_x, tile_y, world_count, road_count, pack_offset))
                 pack.write(record)
                 pack.write(world)
+                if textured:
+                    pack.write(uvdata)
                 pack.write(road)
-                pack_offset += len(record) + len(world) + len(road)
+                pack_offset += len(record) + len(world) + len(uvdata if textured else b"") + len(road)
                 if pack_offset > MAX_PACK_BYTES:
-                    raise RuntimeError("world pack exceeds 512 MiB budget")
+                    raise RuntimeError("world pack exceeds 768 MiB external-data budget")
         if not table:
             raise RuntimeError("no non-empty world tile was produced")
         with (output / "world.nfi").open("wb") as index:
-            index.write(struct.pack("<4sIII", b"NFWI", 2, CELL_INT, len(table)))
+            index.write(struct.pack("<4sIII", b"NFWI", 3 if textured else 2,
+                                    CELL_INT, len(table)))
             for row in table:
                 index.write(struct.pack("<iiIII", *row))
 
@@ -624,6 +824,9 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
                 "name": mesh.name,
                 "texture_indices": texture_indices,
                 "material_names": list(mesh.material_names),
+                "texture_hashes": list(mesh.texture_hashes),
+                "material_ids": [texture_material_ids.get(texture_hash, 0)
+                                 for texture_hash in mesh.texture_hashes],
                 "descriptors": len(mesh.descriptors),
             })
         material_manifest = output / "world-materials.json"
@@ -631,9 +834,14 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             "schema": "nfsmw-original-world-materials/v1",
             "source": str(source),
             "records": material_records,
+            "textures": [
+                {"id": texture_material_ids[texture_hash],
+                 "hash": texture_hash}
+                for texture_hash in texture_hashes
+            ],
             "limitations": [
                 "texture indices still require a TPK name/hash resolver",
-                "world.nfp version 1 continues to use diagnostic colors",
+                "world.nfp stores compact material IDs; image upload remains a runtime concern",
             ],
         }, indent=2), encoding="utf-8")
 
@@ -656,9 +864,10 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             "material_manifest": str(material_manifest),
             "material_records": len(material_records),
             "meshes_available": len(meshes),
+            "material_count": len(texture_hashes),
             **counters,
             "lod_fallbacks": scenery_report["lod_fallbacks"],
-            "textured": False,
+            "textured": textured,
             "limitations": [
                 "diffuse materials use diagnostic colors in version 1",
                 "collision and dynamic event geometry are not exported",
@@ -677,9 +886,12 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--max-instances", type=int, default=None,
                         help="limit resolved instances for a fast smoke pack")
+    parser.add_argument("--textured", action="store_true",
+                        help="write NFWI v3/NFWT v2 UV and material records")
     args = parser.parse_args(argv)
     try:
-        report = export(args.game_root, args.output, args.max_instances)
+        report = export(args.game_root, args.output, args.max_instances,
+                        args.textured)
     except (OSError, ValueError, RuntimeError, struct.error) as error:
         print(f"original_world_export: {error}", file=sys.stderr)
         return 1

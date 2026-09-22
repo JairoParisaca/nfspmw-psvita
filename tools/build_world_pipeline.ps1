@@ -2,7 +2,8 @@ param(
     [string]$GameRoot = $env:NFSMW_GAME_ROOT,
     [string]$WorkRoot = $env:NFSMW_PORT_WORK_ROOT,
     [string]$BuildName = 'host-debug',
-    [int]$MaxInstances = 0
+    [int]$MaxInstances = 0,
+    [switch]$Textured
 )
 
 if ([string]::IsNullOrWhiteSpace($WorkRoot)) {
@@ -17,12 +18,19 @@ $workRoot = [System.IO.Path]::GetFullPath($WorkRoot)
 $buildRoot = Join-Path $workRoot $BuildName
 $stream = Join-Path $gameRoot 'TRACKS\STREAML2RA.BUN'
 $indexRoot = Join-Path $workRoot 'original-index'
-$exportRoot = Join-Path $workRoot 'original-export\stream-world-v1'
+$exportName = 'stream-world-v1'
+if ($Textured) {
+    $exportName = 'stream-world-v3-textured'
+}
+$exportRoot = Join-Path $workRoot ("original-export\$exportName")
+$textureRoot = Join-Path $workRoot 'original-export\world-textures-v3'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
 $packProbe = Join-Path $buildRoot 'nfsmw_world_pack_probe.exe'
 $runtimeSmoke = Join-Path $buildRoot 'nfsmw_original_world_runtime_smoke.exe'
 $exporter = Join-Path $PSScriptRoot 'original_world_export.py'
+$texturePacker = Join-Path $PSScriptRoot 'original_world_texture_pack.py'
+$totalSteps = if ($Textured) { 5 } else { 4 }
 
 foreach ($required in @($stream, $indexer, $packProbe, $runtimeSmoke, $exporter)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
@@ -41,25 +49,50 @@ function Invoke-Checked {
     }
 }
 
-Write-Host "[1/4] Indexando STREAML2RA.BUN"
+Write-Host "[1/$totalSteps] Indexando STREAML2RA.BUN"
 Invoke-Checked $indexer @($stream, $indexPath)
 
-Write-Host "[2/4] Convirtiendo geometría a NFWI/NFWT"
+Write-Host "[2/$totalSteps] Convirtiendo geometría a NFWI/NFWT"
 $exportArguments = @($exporter, $gameRoot, $exportRoot)
 if ($MaxInstances -gt 0) {
     $exportArguments += @('--max-instances', $MaxInstances.ToString())
+}
+if ($Textured) {
+    $exportArguments += '--textured'
 }
 Invoke-Checked 'python' $exportArguments
 if (-not (Test-Path -LiteralPath (Join-Path $exportRoot 'world-materials.json') -PathType Leaf)) {
     throw "El conversor no produjo world-materials.json en $exportRoot"
 }
 
-Write-Host "[3/4] Validando el pack espacial"
+if ($Textured) {
+    if (-not (Test-Path -LiteralPath $texturePacker -PathType Leaf)) {
+        throw "Falta el extractor de texturas: $texturePacker"
+    }
+    Write-Host "[3/$totalSteps] Extrayendo el atlas NFTP por hash de material"
+    New-Item -ItemType Directory -Force $textureRoot | Out-Null
+    Invoke-Checked 'python' @($texturePacker, $gameRoot, $textureRoot,
+        '--materials', (Join-Path $exportRoot 'world-materials.json'), '--raw128')
+    if (-not (Test-Path -LiteralPath (Join-Path $textureRoot 'textures.nfi') -PathType Leaf)) {
+        throw "El extractor no produjo textures.nfi en $textureRoot"
+    }
+}
+
+$packStep = "[$(if ($Textured) { 4 } else { 3 })/$totalSteps]"
+Write-Host "$packStep Validando el pack espacial"
 Invoke-Checked $packProbe @($exportRoot)
 
-Write-Host "[4/4] Validando WorldRuntime y rasterizador host"
-Invoke-Checked $runtimeSmoke @($exportRoot)
+$smokeStep = "[$(if ($Textured) { 5 } else { 4 })/$totalSteps]"
+Write-Host "$smokeStep Validando WorldRuntime y rasterizador host"
+$smokeArguments = @($exportRoot)
+if ($Textured) {
+    $smokeArguments += $textureRoot
+}
+Invoke-Checked $runtimeSmoke $smokeArguments
 
 Write-Host "Pipeline completado."
 Write-Host "Índice: $indexPath"
 Write-Host "Pack:   $exportRoot"
+if ($Textured) {
+    Write-Host "Texturas: $textureRoot"
+}

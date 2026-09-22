@@ -82,12 +82,15 @@ if(BUILD_VITA)
     set_property(CACHE NFSMW_COPY_MODE PROPERTY STRINGS minimal drive all)
     set(NFSMW_WORLD_PACK_ROOT "" CACHE PATH
         "Optional generated NFWI/NFWT world pack to copy to nfsmw/WORLD")
+    set(NFSMW_WORLD_TEXTURE_ROOT "" CACHE PATH
+        "Optional generated NFTP texture pack to copy to nfsmw/WORLD/TEXTURES")
     if(NFSMW_GAME_ROOT)
         add_custom_target(nfsmw_vita_package
             COMMAND ${CMAKE_COMMAND} -E env
                 "NFSMW_COPY_MODE=${NFSMW_COPY_MODE}"
                 "NFSMW_MENU_VEHICLE=${NFSMW_MENU_VEHICLE}"
                 "NFSMW_WORLD_PACK_ROOT=${NFSMW_WORLD_PACK_ROOT}"
+                "NFSMW_WORLD_TEXTURE_ROOT=${NFSMW_WORLD_TEXTURE_ROOT}"
                 bash
                 "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_vita.sh"
                 "${NFSMW_GAME_ROOT}"
