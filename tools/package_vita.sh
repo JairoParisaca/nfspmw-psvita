@@ -15,6 +15,7 @@ FRONTEND_PROBE_ROOT="${NFSMW_FRONTEND_PROBE_ROOT:-$WORK_ROOT/frontend-probe}"
 WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
 WORLD_TEXTURE_ROOT="${NFSMW_WORLD_TEXTURE_ROOT:-}"
 PLAYER_VEHICLE_ROOT="${NFSMW_PLAYER_VEHICLE_ROOT:-}"
+EVENT_CATALOG_ROOT="${NFSMW_EVENT_CATALOG_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
 # vita-mksfoex/vita-pack-vpk by name. Make the package step use the same SDK
@@ -37,6 +38,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/stream-world-v1-standalone $0 <ruta-juego>" >&2
     echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v4-compressed-standalone $0 <ruta-juego>" >&2
     echo "Coche jugador opcional: NFSMW_PLAYER_VEHICLE_ROOT=/ruta/BMWM3GTRE46 $0 <ruta-juego>" >&2
+    echo "Catálogo de eventos opcional: NFSMW_EVENT_CATALOG_ROOT=/ruta/eventos $0 <ruta-juego>" >&2
     exit 2
 fi
 
@@ -180,6 +182,27 @@ copy_optional_player_vehicle() {
         fi
     done
     echo "Coche jugador NFCT copiado: $PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46"
+}
+
+copy_optional_event_catalog() {
+    local local_event_root="$EVENT_CATALOG_ROOT"
+    if [[ -z "$local_event_root" && -n "$WORLD_PACK_ROOT" &&
+          -f "$WORLD_PACK_ROOT/events.nfe" ]]; then
+        local_event_root="$WORLD_PACK_ROOT"
+    fi
+    if [[ -z "$local_event_root" ]]; then
+        return 0
+    fi
+    if [[ ! -f "$local_event_root/events.nfe" ]]; then
+        echo "El catálogo de eventos debe contener events.nfe: $local_event_root" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD"
+    cp -f "$local_event_root/events.nfe" "$PACKAGE_ROOT/nfsmw/WORLD/events.nfe"
+    if [[ -f "$local_event_root/events.json" ]]; then
+        cp -f "$local_event_root/events.json" "$PACKAGE_ROOT/nfsmw/WORLD/events.json"
+    fi
+    echo "Catálogo NFE1 copiado: $PACKAGE_ROOT/nfsmw/WORLD/events.nfe"
 }
 
 copy_optional_world_textures() {
@@ -335,6 +358,7 @@ fi
 copy_optional_extracted_frontend
 copy_optional_world_pack
 copy_optional_player_vehicle
+copy_optional_event_catalog
 copy_optional_world_textures
 
 vita-mksfoex \

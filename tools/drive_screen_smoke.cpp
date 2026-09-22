@@ -21,11 +21,11 @@ bool looks_like_resource(const char* path, const char* suffix) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 6) {
+    if (argc < 2 || argc > 7) {
         std::fprintf(stderr,
                      "usage: nfsmw_drive_screen_smoke <world-root> "
                      "[texture-root] [traffic-graph] [race-route] "
-                     "[player-root]\n");
+                     "[player-root] [event-catalog]\n");
         return 2;
     }
     constexpr unsigned width = 960;
@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     const char* traffic_path = nullptr;
     const char* race_path = nullptr;
     const char* player_path = nullptr;
+    const char* event_path = nullptr;
     if (argc == 3) {
         texture_root = argv[2];
     } else if (argc == 4 && looks_like_resource(argv[2], "traffic.nft")) {
@@ -53,11 +54,21 @@ int main(int argc, char** argv) {
         texture_root = argv[2];
         traffic_path = argv[3];
         race_path = argv[4];
+        if (looks_like_resource(argv[5], "events.nfe")) {
+            event_path = argv[5];
+        } else {
+            player_path = argv[5];
+        }
+    } else if (argc == 7) {
+        texture_root = argv[2];
+        traffic_path = argv[3];
+        race_path = argv[4];
         player_path = argv[5];
+        event_path = argv[6];
     }
     nfsmw::app::DriveScreen screen(pixels.data(), width, height, width);
     if (!screen.open_at(argv[1], texture_root, traffic_path, race_path,
-                        player_path)) {
+                        player_path, event_path)) {
         std::fprintf(stderr, "drive screen open failed\n");
         return 1;
     }
@@ -111,5 +122,10 @@ int main(int argc, char** argv) {
                 screen.player_vehicle_loaded() ? 1u : 0u,
                 screen.player_vehicle_triangles());
     std::printf("race_loaded=%u\n", screen.race_loaded() ? 1u : 0u);
+    const nfsmw::drive::EventDescriptor* event = screen.current_event();
+    std::printf("events_loaded=%u current_event=%s opponent=%s\n",
+                screen.event_catalog_loaded() ? 1u : 0u,
+                event != nullptr ? event->id : "none",
+                event != nullptr ? event->opponent : "none");
     return player != nullptr && render.valid ? 0 : 1;
 }

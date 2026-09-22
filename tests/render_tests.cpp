@@ -7,6 +7,7 @@
 #include "nfsmw/render/world_renderer.hpp"
 #include "nfsmw/drive/race_route.hpp"
 #include "nfsmw/drive/race_runtime.hpp"
+#include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
@@ -887,6 +888,91 @@ void test_traffic_vehicle_pack() {
     std::filesystem::remove_all(root);
 }
 
+void write_event_record(std::ofstream& output, const char* id,
+                        const char* opponent, const char* route,
+                        std::uint8_t kind, std::uint16_t next,
+                        std::uint32_t unlock_mask) {
+    char id_field[16]{};
+    char opponent_field[24]{};
+    char route_field[64]{};
+    std::strncpy(id_field, id, sizeof(id_field) - 1u);
+    std::strncpy(opponent_field, opponent, sizeof(opponent_field) - 1u);
+    std::strncpy(route_field, route, sizeof(route_field) - 1u);
+    output.write(id_field, sizeof(id_field));
+    output.write(opponent_field, sizeof(opponent_field));
+    output.write(route_field, sizeof(route_field));
+    const std::uint8_t laps = 1;
+    const std::uint8_t flags = 1;
+    const std::uint8_t reserved = 0;
+    const std::uint16_t reserved_word = 0;
+    const float target_seconds = 120.0f;
+    write_binary(output, kind);
+    write_binary(output, laps);
+    write_binary(output, flags);
+    write_binary(output, reserved);
+    write_binary(output, next);
+    write_binary(output, reserved_word);
+    write_binary(output, unlock_mask);
+    write_binary(output, target_seconds);
+}
+
+void test_event_catalog_and_career() {
+    const std::filesystem::path root = test_work_root() / "events";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::filesystem::path path = root / "events.nfe";
+    {
+        std::ofstream output(path, std::ios::binary);
+        output.write("NFE1", 4);
+        write_binary(output, static_cast<std::uint32_t>(1));
+        write_binary(output, static_cast<std::uint32_t>(3));
+        write_event_record(output, "16.1.0", "RAZOR", "first.nfr", 0, 1, 0);
+        write_event_record(output, "16.2.2", "RONNIE", "first.nfr", 1, 2, 1u << 0);
+        write_event_record(output, "16.2.3", "BULL", "first.nfr", 2,
+                           0xffffu, 1u << 1);
+    }
+    nfsmw::drive::EventDescriptor descriptors[4]{};
+    nfsmw::drive::EventCatalog catalog(descriptors, 4);
+    assert(catalog.load(path.string().c_str()));
+    assert(catalog.count() == 3);
+    assert(catalog.find("16.2.2") != nullptr);
+    assert(catalog.find("bad") == nullptr);
+
+    nfsmw::drive::CareerRuntime career;
+    assert(career.start(catalog));
+    assert(career.state().status == nfsmw::drive::CareerStatus::Ready);
+    assert(career.current_event() != nullptr);
+    assert(std::strcmp(career.current_event()->opponent, "RAZOR") == 0);
+    assert(career.begin_event());
+    assert(career.complete_event(false));
+    assert(career.state().current_event == 0u);
+    assert(career.state().attempts == 1u && career.state().wins == 0u);
+    assert(career.begin_event());
+    assert(career.complete_event(true));
+    assert(career.state().current_event == 1u);
+    assert(!career.unlocked(2));
+    assert(career.begin_event());
+    assert(career.complete_event(true));
+    assert(career.state().current_event == 2u);
+    assert(career.begin_event());
+    assert(career.complete_event(true));
+    assert(career.state().status == nfsmw::drive::CareerStatus::Complete);
+    assert(career.current_event() == nullptr);
+    assert(career.state().wins == 3u && career.state().attempts == 4u);
+
+    const char* external_path = std::getenv("NFSMW_EVENT_CATALOG_PATH");
+    if (external_path != nullptr && external_path[0] != '\0') {
+        nfsmw::drive::EventDescriptor external_descriptors[16]{};
+        nfsmw::drive::EventCatalog external_catalog(
+            external_descriptors, 16);
+        assert(external_catalog.load(external_path));
+        assert(external_catalog.count() == 6u);
+        assert(external_catalog.find("16.2.1") != nullptr);
+    }
+
+    std::filesystem::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -901,6 +987,7 @@ int main() {
     test_vehicle_contact();
     test_race_route();
     test_traffic_vehicle_pack();
+    test_event_catalog_and_career();
 
     nfsmw::render::TriangleBudget budget(4);
     assert(budget.take_indices(15) == 4);

@@ -28,6 +28,7 @@ $exportRoot = Join-Path $workRoot ("original-export\$exportName")
 $textureRoot = Join-Path $workRoot ("original-export\world-textures-v4-compressed-$exportVariant")
 $trafficGraph = Join-Path $exportRoot 'traffic.nft'
 $raceRoute = Join-Path $exportRoot 'first.nfr'
+$eventCatalog = Join-Path $exportRoot 'events.nfe'
 $trafficModels = Join-Path $exportRoot 'TRAFFIC'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
@@ -37,12 +38,14 @@ $exporter = Join-Path $PSScriptRoot 'original_world_export.py'
 $texturePacker = Join-Path $PSScriptRoot 'original_world_texture_pack.py'
 $roadGraphTool = Join-Path $PSScriptRoot 'original_road_graph.py'
 $raceRouteTool = Join-Path $PSScriptRoot 'original_race_route.py'
+$eventCatalogTool = Join-Path $PSScriptRoot 'original_event_catalog.py'
 $trafficModelTool = Join-Path $PSScriptRoot 'original_traffic_pack.py'
 $driveSmoke = Join-Path $buildRoot 'nfsmw_drive_screen_smoke.exe'
-$totalSteps = if ($Textured) { 9 } else { 8 }
+$totalSteps = if ($Textured) { 10 } else { 9 }
 
 foreach ($required in @($stream, $indexer, $packProbe, $runtimeSmoke, $exporter,
                          $driveSmoke, $roadGraphTool, $raceRouteTool,
+                         $eventCatalogTool,
                          $trafficModelTool)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Falta el componente del pipeline: $required"
@@ -105,12 +108,16 @@ $raceStep = "[$(if ($Textured) { 6 } else { 5 })/$totalSteps]"
 Write-Host "$raceStep Derivando la ruta NFR1 desde la red NFTR"
 Invoke-Checked 'python' @($raceRouteTool, $trafficGraph, $raceRoute)
 
-$trafficStep = if ($Textured) { 7 } else { 6 }
+$eventStep = "[$(if ($Textured) { 7 } else { 6 })/$totalSteps]"
+Write-Host "$eventStep Catalogando la cadena de eventos de gameplay.bin"
+Invoke-Checked 'python' @($eventCatalogTool, $gameRoot, $eventCatalog)
+
+$trafficStep = if ($Textured) { 8 } else { 7 }
 Write-Host "[$trafficStep/$totalSteps] Preparando modelos originales de tráfico NFCT"
 New-Item -ItemType Directory -Force $trafficModels | Out-Null
 Invoke-Checked 'python' @($trafficModelTool, $gameRoot, $trafficModels)
 
-$smokeStep = "[$(if ($Textured) { 8 } else { 7 })/$totalSteps]"
+$smokeStep = "[$(if ($Textured) { 9 } else { 8 })/$totalSteps]"
 Write-Host "$smokeStep Validando WorldRuntime y rasterizador host"
 $smokeArguments = @($exportRoot)
 if ($Textured) {
@@ -118,7 +125,7 @@ if ($Textured) {
 }
 Invoke-Checked $runtimeSmoke $smokeArguments
 
-$driveStep = "[$(if ($Textured) { 9 } else { 8 })/$totalSteps]"
+$driveStep = "[$(if ($Textured) { 10 } else { 9 })/$totalSteps]"
 Write-Host "$driveStep Validando Quick Race, HUD, tráfico y ruta"
 $driveArguments = @($exportRoot)
 if ($Textured) {
@@ -127,7 +134,7 @@ if ($Textured) {
     # Keep the positional CLI stable when the optional NFTP atlas is absent.
     $driveArguments += ''
 }
-$driveArguments += @($trafficGraph, $raceRoute)
+$driveArguments += @($trafficGraph, $raceRoute, $eventCatalog)
 Invoke-Checked $driveSmoke $driveArguments
 
 Write-Host "Pipeline completado."
@@ -138,3 +145,4 @@ if ($Textured) {
 }
 Write-Host "Tráfico:  $trafficGraph"
 Write-Host "Carrera:  $raceRoute"
+Write-Host "Eventos:  $eventCatalog"

@@ -1,5 +1,6 @@
 #include "nfsmw/app/drive_screen.hpp"
 #include "nfsmw/app/drive_hud.hpp"
+#include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/traffic_vehicle.hpp"
 
 #include "nfsmw/assets/resources.hpp"
@@ -26,6 +27,7 @@ constexpr unsigned kPlayerVehicleTriangleCapacity = 6000;
 constexpr std::size_t kPlayerVehicleAtlasPixels = 512u * 512u;
 constexpr unsigned kRacePointCapacity = 4096;
 constexpr unsigned kRaceGateCapacity = 32;
+constexpr unsigned kEventCapacity = 16;
 constexpr unsigned kScreenWidth = 960;
 constexpr unsigned kScreenHeight = 544;
 
@@ -80,6 +82,10 @@ alignas(16) drive::RaceRoute race_route(
     race_points, kRacePointCapacity, race_lengths, kRacePointCapacity,
     race_gates, kRaceGateCapacity);
 alignas(16) drive::RaceRuntime race_runtime;
+alignas(16) drive::EventDescriptor event_descriptors[kEventCapacity];
+alignas(16) drive::EventCatalog event_catalog(event_descriptors,
+                                               kEventCapacity);
+alignas(16) drive::CareerRuntime career_runtime;
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -267,6 +273,16 @@ bool DriveScreen::resolve_world_roots() {
     } else {
         platform::log("[nfsmw-drive] race route absent; free roam only\n");
     }
+    event_path_[0] = '\0';
+    char resolved_event[sizeof(event_path_)]{};
+    if (assets::resolve_data_path("WORLD/events.nfe", resolved_event,
+                                  sizeof(resolved_event)) &&
+        path_file_exists(resolved_event)) {
+        std::snprintf(event_path_, sizeof(event_path_), "%s", resolved_event);
+        platform::log("[nfsmw-drive] event catalog: %s\n", event_path_);
+    } else {
+        platform::log("[nfsmw-drive] event catalog absent; quick race only\n");
+    }
     player_path_[0] = '\0';
     char resolved_player[sizeof(player_path_)]{};
     char player_directory[sizeof(player_path_)]{};
@@ -357,22 +373,26 @@ bool DriveScreen::open() {
     char resolved_traffic[sizeof(traffic_path_)]{};
     char resolved_race[sizeof(race_path_)]{};
     char resolved_player[sizeof(player_path_)]{};
+    char resolved_event[sizeof(event_path_)]{};
     std::memcpy(resolved_world, world_root_, sizeof(resolved_world));
     std::memcpy(resolved_texture, texture_root_, sizeof(resolved_texture));
     std::memcpy(resolved_traffic, traffic_path_, sizeof(resolved_traffic));
     std::memcpy(resolved_race, race_path_, sizeof(resolved_race));
     std::memcpy(resolved_player, player_path_, sizeof(resolved_player));
+    std::memcpy(resolved_event, event_path_, sizeof(resolved_event));
     return open_at(resolved_world, resolved_texture[0] != '\0'
         ? resolved_texture : nullptr,
         resolved_traffic[0] != '\0' ? resolved_traffic : nullptr,
         resolved_race[0] != '\0' ? resolved_race : nullptr,
-        resolved_player[0] != '\0' ? resolved_player : nullptr);
+        resolved_player[0] != '\0' ? resolved_player : nullptr,
+        resolved_event[0] != '\0' ? resolved_event : nullptr);
 }
 
 bool DriveScreen::open_at(const char* world_root, const char* texture_root,
                           const char* traffic_path,
                           const char* race_path,
-                          const char* player_path) {
+                          const char* player_path,
+                          const char* event_path) {
     close();
     if (pixels_ == nullptr || width_ == 0 || height_ == 0 ||
         pitch_ < width_ || width_ > kScreenWidth || height_ > kScreenHeight ||
@@ -389,6 +409,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         race_path_, sizeof(race_path_), "%s", race_path);
     const int player_length = player_path == nullptr ? 0 : std::snprintf(
         player_path_, sizeof(player_path_), "%s", player_path);
+    const int event_length = event_path == nullptr ? 0 : std::snprintf(
+        event_path_, sizeof(event_path_), "%s", event_path);
     if (world_length <= 0 || static_cast<std::size_t>(world_length) >=
             sizeof(world_root_) || texture_length < 0 ||
         static_cast<std::size_t>(texture_length) >= sizeof(texture_root_) ||
@@ -397,7 +419,9 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         race_length < 0 ||
         static_cast<std::size_t>(race_length) >= sizeof(race_path_) ||
         player_length < 0 ||
-        static_cast<std::size_t>(player_length) >= sizeof(player_path_)) {
+        static_cast<std::size_t>(player_length) >= sizeof(player_path_) ||
+        event_length < 0 ||
+        static_cast<std::size_t>(event_length) >= sizeof(event_path_)) {
         close();
         return false;
     }
@@ -422,6 +446,28 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         platform::log("[nfsmw-drive] player vehicle invalid; world-only drive\n");
         player_path_[0] = '\0';
     }
+    event_catalog.clear();
+    career_runtime.reset();
+    if (event_path_[0] == '\0') {
+        char candidate[sizeof(event_path_)]{};
+        if (join_path(world_root_, "events.nfe", candidate,
+                      sizeof(candidate)) && path_file_exists(candidate)) {
+            std::snprintf(event_path_, sizeof(event_path_), "%s", candidate);
+        }
+    }
+    if (event_path_[0] != '\0' && event_catalog.load(event_path_) &&
+        career_runtime.start(event_catalog)) {
+        const drive::EventDescriptor* event = career_runtime.current_event();
+        platform::log("[nfsmw-drive] career events=%u current=%s opponent=%s\n",
+                      static_cast<unsigned>(event_catalog.count()),
+                      event != nullptr ? event->id : "none",
+                      event != nullptr ? event->opponent : "none");
+    } else if (event_path_[0] != '\0') {
+        event_catalog.clear();
+        career_runtime.reset();
+        event_path_[0] = '\0';
+        platform::log("[nfsmw-drive] invalid event catalog; quick race only\n");
+    }
     // Generated traffic models are optional. Keep the simulation usable with
     // only NFTR by retaining the colored billboard fallback below.
     (void)load_traffic_vehicle_models(world_root_);
@@ -435,7 +481,10 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     if (race_path_[0] == '\0') {
         char candidate[sizeof(race_path_)]{};
-        if (join_path(world_root_, "first.nfr", candidate,
+        const drive::EventDescriptor* event = career_runtime.current_event();
+        const char* route = event != nullptr && event->route[0] != '\0'
+            ? event->route : "first.nfr";
+        if (join_path(world_root_, route, candidate,
                       sizeof(candidate)) && path_file_exists(candidate)) {
             std::snprintf(race_path_, sizeof(race_path_), "%s", candidate);
         }
@@ -486,7 +535,10 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     drive::VehicleState initial{};
     const bool initial_ok = race_route.loaded()
-        ? drive_scene.start_race(race_route, center, initial)
+        ? (career_runtime.current_event() != nullptr
+            ? career_runtime.begin_event() &&
+              drive_scene.start_race(race_route, center, initial)
+            : drive_scene.start_race(race_route, center, initial))
         : (choose_spawn(center, initial) &&
            drive_scene.start_free_roam(center, initial));
     if (!initial_ok) {
@@ -564,6 +616,7 @@ void DriveScreen::close() {
     std::memset(traffic_path_, 0, sizeof(traffic_path_));
     std::memset(race_path_, 0, sizeof(race_path_));
     std::memset(player_path_, 0, sizeof(player_path_));
+    std::memset(event_path_, 0, sizeof(event_path_));
     std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
     player_wheel_angle_ = 0.0f;
     traffic_graph.clear();
@@ -573,6 +626,8 @@ void DriveScreen::close() {
     player_vehicle_model.clear();
     std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
+    event_catalog.clear();
+    career_runtime.reset();
     telemetry_ = {};
 }
 
@@ -620,6 +675,12 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
             telemetry_.race_lap = race->lap;
         }
     }
+    telemetry_.event_catalog_loaded = event_catalog.loaded();
+    const drive::CareerState& career = career_runtime.state();
+    telemetry_.career_event = career.current_event;
+    telemetry_.career_completed_mask = career.completed_mask;
+    telemetry_.career_wins = career.wins;
+    telemetry_.career_attempts = career.attempts;
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -671,6 +732,32 @@ std::size_t DriveScreen::player_vehicle_triangles() const {
 }
 
 bool DriveScreen::race_loaded() const { return race_route.loaded(); }
+
+bool DriveScreen::event_catalog_loaded() const {
+    return event_catalog.loaded();
+}
+
+const drive::EventDescriptor* DriveScreen::current_event() const {
+    return career_runtime.current_event();
+}
+
+bool DriveScreen::complete_event(bool player_won) {
+    if (!event_catalog.loaded() || !race_route.loaded()) {
+        return false;
+    }
+    const drive::RaceRuntimeState* race =
+        drive_scene.runtime().race_state();
+    if (race == nullptr || race->status != drive::RaceStatus::Finished) {
+        return false;
+    }
+    const bool completed = career_runtime.complete_event(player_won);
+    const drive::CareerState& career = career_runtime.state();
+    telemetry_.career_event = career.current_event;
+    telemetry_.career_completed_mask = career.completed_mask;
+    telemetry_.career_wins = career.wins;
+    telemetry_.career_attempts = career.attempts;
+    return completed;
+}
 
 render::WorldCamera DriveScreen::make_camera() const {
     render::WorldCamera camera{};

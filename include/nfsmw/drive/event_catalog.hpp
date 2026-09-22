@@ -1,0 +1,57 @@
+#pragma once
+
+#include "nfsmw/platform/file.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace nfsmw::drive {
+
+enum class EventKind : std::uint8_t {
+    Sprint = 0,
+    Circuit = 1,
+    Pursuit = 2,
+};
+
+struct EventDescriptor {
+    char id[16]{};
+    char opponent[24]{};
+    char route[64]{};
+    EventKind kind = EventKind::Sprint;
+    std::uint8_t laps = 1;
+    std::uint8_t flags = 0;
+    std::uint16_t next_event = 0xffffu;
+    std::uint32_t unlock_mask = 0;
+    float target_seconds = 0.0f;
+};
+
+// Bounded reader for the NFSMW event catalog generated from the installed PC
+// gameplay database. The caller owns the fixed descriptor array, so loading a
+// malformed catalog cannot allocate or grow the Vita heap.
+class EventCatalog {
+public:
+    EventCatalog(EventDescriptor* events, std::size_t capacity)
+        : events_(events), capacity_(capacity) {}
+
+    bool load(const char* path);
+    void clear();
+
+    bool loaded() const { return loaded_; }
+    std::size_t count() const { return count_; }
+    const EventDescriptor* event(std::size_t index) const;
+    const EventDescriptor* find(const char* id) const;
+
+private:
+    bool read_exact(platform::FileHandle file, void* output,
+                    unsigned bytes) const;
+    static bool valid_text(const char* text, std::size_t capacity,
+                           bool allow_empty);
+    static bool valid_route(const char* route, std::size_t capacity);
+
+    EventDescriptor* events_ = nullptr;
+    std::size_t capacity_ = 0;
+    std::size_t count_ = 0;
+    bool loaded_ = false;
+};
+
+} // namespace nfsmw::drive

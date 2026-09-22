@@ -67,6 +67,10 @@ conducción sin acoplarlo a Vita2D.
 La pantalla también proyecta un retrovisor HUD acotado para los agentes que
 quedan detrás del jugador; comparte el overlay RGBA del backend Vita2D y deja
 el número de agentes visibles en `DriveFrameTelemetry`.
+El catálogo opcional `NFE1` añade la cadena de eventos identificada en
+`GLOBAL/gameplay.bin`: `CareerRuntime` mantiene desbloqueos, reintentos y
+victorias sin cargar el vault completo, y `DriveScreen` lo descubre desde
+`WORLD/events.nfe`.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
@@ -233,9 +237,9 @@ PE32/D3D9 original, por lo que el port necesita un cargador y una representació
 propia de recursos antes de implementar mundo, vehículos o persecuciones.
 
 El pipeline completo también genera tráfico y una ruta reproducible. La orden
-`tools\build_world_pipeline.ps1 -Textured -MaxInstances 64` ejecuta nueve
-etapas: índice, exportación, atlas mundial, validación, NFTR, NFR1, modelos
-NFCT, smoke del mundo y smoke de Quick Race. Todos los resultados grandes se
+`tools\build_world_pipeline.ps1 -Textured -MaxInstances 64` ejecuta diez
+etapas: índice, exportación, atlas mundial, validación, NFTR, NFR1, catálogo de
+eventos, modelos NFCT, smoke del mundo y smoke de Quick Race. Todos los resultados grandes se
 guardan bajo `NFSMW_PORT_WORK_ROOT`; el repositorio conserva únicamente los
 lectores y convertidores.
 
@@ -628,6 +632,7 @@ NFSMW_COPY_MODE=drive \
 NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1-standalone" \
 NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed-standalone" \
 NFSMW_PLAYER_VEHICLE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/player-bmw-candidate/BMWM3GTRE46" \
+NFSMW_EVENT_CATALOG_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v3-textured-standalone" \
 tools/package_vita.sh \
   "/ruta/a/Need for Speed Most Wanted" \
   "$VITA_BUILD" \
@@ -644,7 +649,8 @@ si contiene `TRAFFIC`, copia sus modelos `NFCT/NFAW` y atlas RGBA; `DriveScreen`
 activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
 disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
-a `WORLD/PLAYER/BMWM3GTRE46`.
+a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`
+y su informe opcional a `WORLD/`, activando la progresión de eventos.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
@@ -656,7 +662,8 @@ python tools\original_road_graph.py `
 ```
 
 El resultado es un NFTR v1 con presupuesto fijo; el grafo es una aproximación
-espacial reproducible y deja pendientes los metadatos de eventos y policía.
+espacial reproducible y deja pendientes los metadatos de policía y las
+posiciones específicas de cada evento.
 
 La ruta de carrera se puede fabricar desde ese mismo grafo:
 
@@ -667,11 +674,22 @@ python tools\original_race_route.py `
 ```
 
 `first.nfr` usa el formato NFR1 v3 validado por `RaceRoute`; sus gates son
-espaciales y reproducibles, mientras los marcadores de eventos privados aún
-quedan pendientes.
+espaciales y reproducibles. La cadena de eventos se genera desde la instalación
+original con:
+
+```powershell
+python tools\original_event_catalog.py `
+  "$env:NFSMW_GAME_ROOT" `
+  "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone\events.nfe"
+```
+
+El resultado `events.nfe` valida los seis identificadores encontrados en
+`GLOBAL/gameplay.bin`; el runtime mantiene la progresión y deja los marcadores
+espaciales y oponentes concretos como la siguiente extensión.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
-la ruta NFR1 como cuarto y el directorio NFCT del jugador como quinto.
+la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el
+catálogo NFE1 como sexto.
 Con la vecindad del primer tile del pack completo texturizado, la validación
 host cargó 28 materiales desde NFTP, no tuvo fallos de lectura y rasterizó
 30.747 píxeles.
@@ -688,15 +706,16 @@ $textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compres
 $traffic = "$world\traffic.nft"
 $race = "$world\first.nfr"
 $player = "$env:NFSMW_PORT_WORK_ROOT\original-export\player-bmw-candidate\BMWM3GTRE46"
-& "$env:NFSMW_PORT_WORK_ROOT\host-player-car\nfsmw_drive_screen_smoke.exe" $world $textures $traffic $race $player
+$events = "$world\events.nfe"
+& "$env:NFSMW_PORT_WORK_ROOT\host-events\nfsmw_drive_screen_smoke.exe" $world $textures $traffic $race $player $events
 ```
 
 La prueba abre la celda con carretera, avanza un frame fijo y confirma que el
 framebuffer recibe geometría. También imprime `DriveFrameTelemetry`, con
 tiles, bytes residentes, tráfico activo, texturas y el efecto del presupuesto
 LRU de 16 MiB, además de distancia y gates de carrera; con `first.nfr` avanza
-60 frames para verificar el movimiento. La misma telemetría se registra cada
-60 frames en Vita.
+60 frames para verificar el movimiento. También informa el evento actual y el
+oponente desbloqueado. La misma telemetría se registra cada 60 frames en Vita.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nfsmw/drive/drive_scene.hpp"
+#include "nfsmw/drive/event_catalog.hpp"
 #include "nfsmw/render/render_backend.hpp"
 #include "nfsmw/render/software_rasterizer.hpp"
 #include "nfsmw/world/world_scene.hpp"
@@ -27,6 +28,11 @@ struct DriveFrameTelemetry {
     float race_distance = 0.0f;
     std::size_t race_gate = 0;
     unsigned race_lap = 0;
+    bool event_catalog_loaded = false;
+    std::size_t career_event = 0xffffu;
+    std::uint32_t career_completed_mask = 0;
+    std::size_t career_wins = 0;
+    std::size_t career_attempts = 0;
 };
 
 // Vita-facing composition for the first playable drive screen. The class
@@ -49,7 +55,8 @@ public:
     bool open_at(const char* world_root, const char* texture_root = nullptr,
                  const char* traffic_path = nullptr,
                  const char* race_path = nullptr,
-                 const char* player_path = nullptr);
+                 const char* player_path = nullptr,
+                 const char* event_path = nullptr);
     void close();
     bool is_open() const { return open_; }
 
@@ -68,11 +75,15 @@ public:
     bool player_vehicle_loaded() const;
     std::size_t player_vehicle_triangles() const;
     bool race_loaded() const;
+    bool event_catalog_loaded() const;
+    const drive::EventDescriptor* current_event() const;
+    bool complete_event(bool player_won);
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
     const char* texture_root() const { return texture_root_; }
     const char* traffic_path() const { return traffic_path_; }
     const char* race_path() const { return race_path_; }
+    const char* event_path() const { return event_path_; }
 
 private:
     bool resolve_world_roots();
@@ -98,6 +109,7 @@ private:
     char traffic_path_[256]{};
     char race_path_[256]{};
     char player_path_[256]{};
+    char event_path_[256]{};
     float traffic_wheel_angles_[32]{};
     float player_wheel_angle_ = 0.0f;
     DriveFrameTelemetry telemetry_{};

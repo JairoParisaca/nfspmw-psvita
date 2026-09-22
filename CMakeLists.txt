@@ -99,6 +99,8 @@ if(BUILD_VITA)
         "Optional generated NFTP texture pack to copy to nfsmw/WORLD/TEXTURES")
     set(NFSMW_PLAYER_VEHICLE_ROOT "" CACHE PATH
         "Optional generated NFCT/NFAW player vehicle directory")
+    set(NFSMW_EVENT_CATALOG_ROOT "" CACHE PATH
+        "Optional generated NFE1 event catalog directory")
     if(NFSMW_GAME_ROOT)
         add_custom_target(nfsmw_vita_package
             COMMAND ${CMAKE_COMMAND} -E env
@@ -107,6 +109,7 @@ if(BUILD_VITA)
                 "NFSMW_WORLD_PACK_ROOT=${NFSMW_WORLD_PACK_ROOT}"
                 "NFSMW_WORLD_TEXTURE_ROOT=${NFSMW_WORLD_TEXTURE_ROOT}"
                 "NFSMW_PLAYER_VEHICLE_ROOT=${NFSMW_PLAYER_VEHICLE_ROOT}"
+                "NFSMW_EVENT_CATALOG_ROOT=${NFSMW_EVENT_CATALOG_ROOT}"
                 bash
                 "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_vita.sh"
                 "${NFSMW_GAME_ROOT}"

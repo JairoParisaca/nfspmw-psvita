@@ -158,12 +158,20 @@ presupuesto de memoria por tile separado para Vita3K.
 - `tools/original_road_graph.py` deriva una red NFTR acotada desde los
   triángulos de carretera exportados del juego original. `DriveScreen` la
   carga de forma opcional y activa agentes deterministas sin copiar el pack
-  privado de Karl; faltan las rutas de eventos, policía, puertas y
-  checkpoints del formato original.
+  privado de Karl; las rutas de policía, puertas y checkpoints específicos
+  siguen pendientes.
 - `tools/original_race_route.py` deriva un `first.nfr` reproducible desde esa
   red. `DriveScreen` inicia `RaceRuntime` cuando el recurso existe, avanza la
   distancia y gates con el mismo suelo residente y conserva free roam si no
   hay ruta válida.
+- `tools/original_event_catalog.py` verifica los identificadores de evento de
+  `GLOBAL/gameplay.bin` y genera `events.nfe`/`events.json` bajo el directorio
+  de trabajo. `drive/event_catalog` valida esos registros con límites fijos y
+  `drive/career_runtime` implementa desbloqueos, reintentos, victorias y
+  transición al siguiente evento sin cargar el vault completo. `DriveScreen`
+  descubre `WORLD/events.nfe` automáticamente, inicia el primer evento y
+  expone `complete_event` para confirmar la victoria sin acoplar la progresión
+  al renderer.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.
@@ -181,8 +189,8 @@ presupuesto de memoria por tile separado para Vita3K.
   NFAW ya expone pivotes y radio de rueda; los ángulos de giro se acumulan por
   agente y se aplican a las piezas de rueda cuando el backend dibuja el modelo,
   sin obligar a cargar metadata cuando no existe.
-- Resolver las rutas de eventos originales con el mismo ciclo de actualización
-  fijo.
+- Resolver los marcadores espaciales de cada evento y conectar los oponentes
+  originales; el catálogo y la progresión ya usan el mismo ciclo fijo.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
   frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y

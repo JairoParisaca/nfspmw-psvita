@@ -96,6 +96,13 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   suelo. Expone estados de carrera y progreso de gates, pero recibe el callback
   de colisión desde fuera; así la pantalla de conducción puede cambiar el
   proveedor de mundo sin reescribir la física.
+- `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
+  presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
+  desbloqueos y límites antes de exponer descriptores a la aplicación.
+- `drive/career_runtime` mantiene la cadena de eventos en estado fijo: evento
+  actual, intentos, victorias y máscara de completados. Permite reintentos sin
+  perder progreso y sólo desbloquea el siguiente evento cuando el anterior se
+  gana; no depende del renderer ni de un formato de guardado concreto.
 - `drive/traffic_graph` lee el grafo NFTR que usa la referencia, comprueba que
   cada enlace continúa en el extremo correcto y expone muestreo de carriles con
   almacenamiento del llamador. El simulador de NPC podrá sustituirse sin tocar
@@ -145,10 +152,14 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   mundo; sus topes de segmentos y marcadores mantienen el coste por frame
   acotado.
 
-`nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race. En
+`nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race y el
+catálogo de eventos opcional. En
 Vita resuelve `WORLD/world.nfi`, el atlas opcional, `WORLD/traffic.nft` y
 `WORLD/first.nfr`, además de `WORLD/TRAFFIC/*/car.nfc` y `car.rgba` cuando
-existen. Selecciona una celda con carretera para el arranque,
+existen. Si encuentra `WORLD/events.nfe`, inicia el primer evento desbloqueado,
+selecciona su ruta relativa y expone `complete_event` para confirmar victoria o
+reintento sin mezclar la progresión con la física. Selecciona una celda con
+carretera para el arranque,
 traduce `SceCtrlData` a `VehicleInput` y actualiza y dibuja el mundo en el
 framebuffer. Sus pools son estáticos y acotados; `open_at` permite probar la
 misma integración con un pack generado desde el host. `TrafficGraph` conserva
@@ -159,7 +170,7 @@ válido, `DriveScene` inicia `RaceRuntime` y conserva free roam como fallback.
 progreso de carrera y mini mapa de la ruta; puede reemplazarse por el atlas
 original sin tocar el mundo ni la física.
 `DriveFrameTelemetry` conserva por frame el estado de simulación, la carrera,
-el tráfico activo, la residencia de tiles/texturas, los triángulos enviados y
+la progresión de eventos, el tráfico activo, la residencia de tiles/texturas, los triángulos enviados y
 los aciertos/fallos de caché y los agentes visibles en el retrovisor; la aplicación lo registra cada 60 frames para
 medir Vita3K con la misma instrumentación que el smoke host.
 
@@ -269,6 +280,6 @@ siguen siendo externos y no se copian al repositorio.
 3. Repartir `WorldTextureCache.prepare` y las lecturas de `TileStream` entre
    frames o un worker de I/O, conservando los presupuestos y el orden de
    actualización determinista.
-4. Completar la ruta NFTR/NFR1, checkpoints, HUD y eventos con pruebas host
-   antes de conectarlos al ciclo de carrera; las colisiones básicas contra
-   paredes ya están conectadas al mundo residente.
+4. Completar los marcadores de policía, puertas y checkpoints específicos de
+   cada evento; el catálogo NFE1 y la progresión de carrera ya están conectados
+   al ciclo de conducción con pruebas host.
