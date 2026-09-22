@@ -1076,6 +1076,28 @@ void test_traffic_vehicle_pack() {
         mesh.write(reinterpret_cast<const char*>(&invalid), sizeof(invalid));
     }
     assert(!pack.load(root.string().c_str()));
+
+    const char* police_path = std::getenv("NFSMW_POLICE_MODEL_ROOT");
+    if (police_path != nullptr && police_path[0] != '\0') {
+        static nfsmw::drive::TrafficVehicleTriangle police_triangles[6000];
+        static std::uint8_t police_parts[6000];
+        static std::vector<std::uint32_t> police_pixels(512u * 512u);
+        nfsmw::drive::TrafficVehiclePack police_pack(
+            police_triangles, 6000, police_pixels.data(),
+            police_pixels.size(), police_parts, 6000);
+        assert(police_pack.load(police_path));
+        assert(police_pack.triangle_count() > 0u &&
+               police_pack.triangle_count() <= 6000u);
+        assert(police_pack.metadata().wheel_radius > 0.1f &&
+               police_pack.metadata().wheel_radius < 1.0f);
+        bool has_light_geometry = false;
+        for (std::size_t index = 0; index < police_pack.triangle_count();
+             ++index) {
+            has_light_geometry = has_light_geometry ||
+                police_pack.part(index) == 5u;
+        }
+        assert(has_light_geometry);
+    }
     std::filesystem::remove_all(root);
 }
 

@@ -135,6 +135,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   aparición, bust y escape. Sus `PoliceUnit` viven en un array proporcionado
   por la aplicación y todos los límites de búsqueda, saltos y unidades son
   fijos para que un evento de persecución no cambie el presupuesto de memoria.
+- `tools/original_traffic_pack.py` reconoce también la nomenclatura de daño de
+  `COPMIDSIZE`, selecciona un nivel acotado de carrocería, luces y ruedas y
+  genera el mismo NFCT/NFAW que usan tráfico y rivales. `DriveScreen` lo carga
+  desde `WORLD/POLICE/COPMIDSIZE`, anima las ruedas y conserva las siluetas
+  procedurales si el recurso opcional no está instalado.
 - `drive/traffic_vehicle` carga los paquetes NFCT/NFAW y sus atlas RGBA desde
   memoria proporcionada por la aplicación. `DriveScreen` puede dibujar dos
   modelos originales (`TRAF4DSEDA` y `TRAFTAXI`) con el mismo `RenderBackend`,

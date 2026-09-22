@@ -28,6 +28,8 @@ constexpr unsigned kPlayerVehicleTriangleCapacity = 6000;
 constexpr std::size_t kPlayerVehicleAtlasPixels = 512u * 512u;
 constexpr unsigned kOpponentVehicleTriangleCapacity = 6000;
 constexpr std::size_t kOpponentVehicleAtlasPixels = 512u * 512u;
+constexpr unsigned kPoliceVehicleTriangleCapacity = 6000;
+constexpr std::size_t kPoliceVehicleAtlasPixels = 512u * 512u;
 constexpr unsigned kRacePointCapacity = 4096;
 constexpr unsigned kRaceGateCapacity = 32;
 constexpr unsigned kEventCapacity = 16;
@@ -88,6 +90,14 @@ alignas(16) drive::TrafficVehiclePack opponent_vehicle_model(
     opponent_vehicle_triangles, kOpponentVehicleTriangleCapacity,
     opponent_vehicle_atlas, kOpponentVehicleAtlasPixels,
     opponent_vehicle_parts, kOpponentVehicleTriangleCapacity);
+alignas(64) drive::TrafficVehicleTriangle police_vehicle_triangles[
+    kPoliceVehicleTriangleCapacity];
+alignas(64) std::uint32_t police_vehicle_atlas[kPoliceVehicleAtlasPixels];
+alignas(16) std::uint8_t police_vehicle_parts[kPoliceVehicleTriangleCapacity];
+alignas(16) drive::TrafficVehiclePack police_vehicle_model(
+    police_vehicle_triangles, kPoliceVehicleTriangleCapacity,
+    police_vehicle_atlas, kPoliceVehicleAtlasPixels,
+    police_vehicle_parts, kPoliceVehicleTriangleCapacity);
 alignas(16) drive::Point3 race_points[kRacePointCapacity];
 alignas(16) float race_lengths[kRacePointCapacity];
 alignas(16) drive::RaceGate race_gates[kRaceGateCapacity];
@@ -246,6 +256,25 @@ bool load_opponent_vehicle_model(
     }
     platform::log("[nfsmw-drive] opponent model absent; procedural fallback\n");
     return false;
+}
+
+bool load_police_vehicle_model(const char* world_root) {
+    police_vehicle_model.clear();
+    if (world_root == nullptr || world_root[0] == '\0') {
+        return false;
+    }
+    char directory[320]{};
+    const int written = std::snprintf(directory, sizeof(directory),
+                                      "%s/POLICE/COPMIDSIZE", world_root);
+    if (written <= 0 || static_cast<std::size_t>(written) >=
+                           sizeof(directory) ||
+        !police_vehicle_model.load(directory)) {
+        platform::log("[nfsmw-drive] police model absent; procedural fallback\n");
+        return false;
+    }
+    platform::log("[nfsmw-drive] police model=COPMIDSIZE triangles=%u\n",
+                  static_cast<unsigned>(police_vehicle_model.triangle_count()));
+    return true;
 }
 
 float triangle_center(const world::TilePackTriangle& triangle,
@@ -556,6 +585,7 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     (void)load_opponent_vehicle_model(world_root_,
                                       career_runtime.current_event());
+    (void)load_police_vehicle_model(world_root_);
     // Generated traffic models are optional. Keep the simulation usable with
     // only NFTR by retaining the colored billboard fallback below.
     (void)load_traffic_vehicle_models(world_root_);
@@ -737,6 +767,7 @@ void DriveScreen::close() {
     std::memset(player_path_, 0, sizeof(player_path_));
     std::memset(event_path_, 0, sizeof(event_path_));
     std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
+    std::memset(police_wheel_angles_, 0, sizeof(police_wheel_angles_));
     player_wheel_angle_ = 0.0f;
     rival_wheel_angle_ = 0.0f;
     traffic_graph.clear();
@@ -749,6 +780,7 @@ void DriveScreen::close() {
     }
     player_vehicle_model.clear();
     opponent_vehicle_model.clear();
+    police_vehicle_model.clear();
     std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
     event_barrier_runtime_.clear();
@@ -814,6 +846,17 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
                     6.28318530717958647692f);
             }
         }
+        for (unsigned index = 0; index < kPoliceUnitCapacity; ++index) {
+            const drive::PoliceUnit* unit = pursuit_runtime.unit(index);
+            const float radius = police_vehicle_model.metadata().wheel_radius;
+            if (unit != nullptr && police_vehicle_model.loaded() &&
+                radius > 0.001f) {
+                police_wheel_angles_[index] = std::fmod(
+                    police_wheel_angles_[index] +
+                        unit->vehicle.speed * dt / radius,
+                    6.28318530717958647692f);
+            }
+        }
     }
     if (race_route.loaded()) {
         const drive::RaceRuntimeState* race =
@@ -860,6 +903,8 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.rival_status = race_opponent_runtime.state().status;
     telemetry_.opponent_vehicle_loaded = opponent_vehicle_model.loaded();
     telemetry_.opponent_vehicle_triangles = opponent_vehicle_model.triangle_count();
+    telemetry_.police_vehicle_loaded = police_vehicle_model.loaded();
+    telemetry_.police_vehicle_triangles = police_vehicle_model.triangle_count();
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -1094,6 +1139,8 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.rival_status = race_opponent_runtime.state().status;
     telemetry_.opponent_vehicle_loaded = opponent_vehicle_model.loaded();
     telemetry_.opponent_vehicle_triangles = opponent_vehicle_model.triangle_count();
+    telemetry_.police_vehicle_loaded = police_vehicle_model.loaded();
+    telemetry_.police_vehicle_triangles = police_vehicle_model.triangle_count();
     telemetry_.police_drawn_triangles = police_drawn;
     telemetry_.pursuit_units = pursuit_runtime.active_count();
     telemetry_.pursuit_heat = pursuit_runtime.state().heat;
@@ -1652,6 +1699,128 @@ std::size_t DriveScreen::render_police(
     render::RenderBackend backend) {
     if (!pursuit_started_ || pursuit_runtime.active_count() == 0u) {
         return 0;
+    }
+    if (police_vehicle_model.loaded()) {
+        constexpr std::size_t kMaxTriangles = 256;
+        constexpr std::size_t kBodyTriangles = 192;
+        constexpr std::size_t kLightTriangles = 32;
+        constexpr std::size_t kWheelTriangles = 8;
+        std::size_t drawn = 0;
+        for (unsigned index = 0; index < kPoliceUnitCapacity; ++index) {
+            const drive::PoliceUnit* unit = pursuit_runtime.unit(index);
+            if (unit == nullptr) {
+                continue;
+            }
+            std::size_t selected[kMaxTriangles]{};
+            std::size_t selected_count = 0;
+            const std::size_t model_count = police_vehicle_model.triangle_count();
+            for (std::size_t triangle_index = 0;
+                 triangle_index < model_count &&
+                 selected_count < kBodyTriangles; ++triangle_index) {
+                if (police_vehicle_model.part(triangle_index) == 0u) {
+                    selected[selected_count++] = triangle_index;
+                }
+            }
+            std::size_t light_count = 0;
+            for (std::size_t triangle_index = 0;
+                 triangle_index < model_count &&
+                 selected_count < kBodyTriangles + kLightTriangles &&
+                 light_count < kLightTriangles; ++triangle_index) {
+                if (police_vehicle_model.part(triangle_index) == 5u) {
+                    selected[selected_count++] = triangle_index;
+                    ++light_count;
+                }
+            }
+            for (unsigned wheel = 1; wheel <= 4u; ++wheel) {
+                std::size_t wheel_count = 0;
+                for (std::size_t triangle_index = 0;
+                     triangle_index < model_count &&
+                     selected_count < kMaxTriangles &&
+                     wheel_count < kWheelTriangles; ++triangle_index) {
+                    if (police_vehicle_model.part(triangle_index) == wheel) {
+                        selected[selected_count++] = triangle_index;
+                        ++wheel_count;
+                    }
+                }
+            }
+            const float forward_x = std::sin(unit->vehicle.yaw);
+            const float forward_y = std::cos(unit->vehicle.yaw);
+            const float side_x = forward_y;
+            const float side_y = -forward_x;
+            const float wheel_cos = std::cos(police_wheel_angles_[index]);
+            const float wheel_sin = std::sin(police_wheel_angles_[index]);
+            render::RenderPrimitive batch[kMaxTriangles]{};
+            std::size_t batch_count = 0;
+            for (std::size_t selected_index = 0;
+                 selected_index < selected_count && batch_count < kMaxTriangles;
+                 ++selected_index) {
+                const std::size_t triangle_index = selected[selected_index];
+                const drive::TrafficVehicleTriangle& triangle =
+                    police_vehicle_model.triangles()[triangle_index];
+                render::RenderPrimitive primitive{};
+                primitive.texture = {police_vehicle_model.atlas_pixels(),
+                                     police_vehicle_model.atlas_width(),
+                                     police_vehicle_model.atlas_height()};
+                primitive.color = triangle.color;
+                primitive.material = 0x8d00u;
+                primitive.pass = render::RenderPass::Opaque;
+                const unsigned part = police_vehicle_model.part(triangle_index);
+                const float* pivot = part >= 1u && part <= 4u
+                    ? police_vehicle_model.metadata().wheel_pivots +
+                        (part - 1u) * 3u : nullptr;
+                bool visible = true;
+                float depth = 0.0f;
+                for (unsigned vertex = 0; vertex < 3u; ++vertex) {
+                    float local_x = triangle.position[vertex * 3u];
+                    float local_y = triangle.position[vertex * 3u + 1u];
+                    float local_z = triangle.position[vertex * 3u + 2u];
+                    if (pivot != nullptr) {
+                        const float relative_y = local_y - pivot[1];
+                        const float relative_z = local_z - pivot[2];
+                        const float rolled_y = relative_y * wheel_cos -
+                                               relative_z * wheel_sin;
+                        local_z = pivot[2] + relative_y * wheel_sin +
+                                  relative_z * wheel_cos;
+                        local_y = pivot[1] + rolled_y;
+                    }
+                    const float world[3] = {
+                        unit->vehicle.position.x + forward_x * local_x +
+                            side_x * local_y,
+                        unit->vehicle.position.y + forward_y * local_x +
+                            side_y * local_y,
+                        unit->vehicle.position.z + local_z};
+                    visible = visible && project_world_point(
+                        camera, world, primitive.vertices[vertex]);
+                    primitive.vertices[vertex].u = triangle.uv[vertex * 2u];
+                    primitive.vertices[vertex].v = triangle.uv[vertex * 2u + 1u];
+                    depth += primitive.vertices[vertex].depth;
+                }
+                if (visible && std::isfinite(depth)) {
+                    primitive.depth = depth / 3.0f;
+                    batch[batch_count++] = primitive;
+                }
+            }
+            if (backend.submit_batch != nullptr && batch_count != 0u) {
+                const std::size_t submitted = backend.submit_batch(
+                    backend.context, batch, batch_count);
+                drawn += submitted > batch_count ? batch_count : submitted;
+            } else {
+                for (std::size_t primitive_index = 0;
+                     primitive_index < batch_count; ++primitive_index) {
+                    const render::RenderPrimitive& primitive =
+                        batch[primitive_index];
+                    const bool touched = backend.submit != nullptr
+                        ? backend.submit(backend.context, primitive)
+                        : render::rasterize_triangle(
+                            target, primitive.vertices, primitive.color,
+                            primitive.texture);
+                    if (touched) {
+                        ++drawn;
+                    }
+                }
+            }
+        }
+        return drawn;
     }
     std::size_t drawn = 0;
     for (unsigned index = 0; index < kPoliceUnitCapacity; ++index) {

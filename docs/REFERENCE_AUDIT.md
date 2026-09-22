@@ -12,14 +12,13 @@ salidas desechables bajo `NFSMW_PORT_WORK_ROOT`.
 | `prepare_opponent.py`, `prepare_bull.py`, `prepare_ronnie.py` | Generalizado a un conversor NFCT/NFAW sin Pillow para Mustang, Supra y SLR; selección por oponente y fallback procedural | `tools/original_traffic_pack.py`, `DriveScreen` |
 | `prepare_event_barriers.py`: referencias `BARRIER_SPLINE_*` sin mapeo espacial | Conserva hasta 32 IDs y sus flags por evento en un sidecar NFB1, los convierte en marcadores de ruta reproducibles y expone su estado provisional al render; el mapeo a instancias originales aún queda separado | `tools/original_event_catalog.py`, `drive/event_barrier_catalog`, `drive/event_barrier_runtime`, `DriveScreen` |
 | tráfico y modelos con NFAW | Integrado para dos modelos de tráfico y los rivales; pivotes y ruedas permanecen en memoria fija | `drive/traffic_vehicle`, `DriveScreen` |
-| policía procedural y persecución | Persecución con heat, contacto, escape y bust; el modelo policial original queda como siguiente conversor | `drive/pursuit_runtime`, `render_police` |
+| policía procedural y persecución | Persecución con heat, contacto, escape y bust; ahora puede cargar el `COPMIDSIZE` original convertido con ruedas animadas y conserva el fallback procedural | `drive/pursuit_runtime`, `tools/original_traffic_pack.py`, `render_police` |
 | streaming y colisión de cámara | Streaming residente, consulta de suelo compartida y cámara que acorta el segmento ante paredes | `world/world_runtime`, `DriveScreen` |
 
-La comparación deja tres frentes para la siguiente fase: convertir instancias
-espaciales de barrera y bloqueos de carretera, sustituir la policía procedural
-por un pack `COPMIDSIZE` validado y asociar los presets de conducción de cada
-rival a datos originales. Esos frentes están separados del ciclo fijo, por lo
-que no requieren reescribir carrera, tráfico o persecución.
+La comparación deja dos frentes para la siguiente fase: convertir instancias
+espaciales de barrera y bloqueos de carretera y asociar los presets de
+conducción de cada rival a datos originales. Esos frentes están separados del
+ciclo fijo, por lo que no requieren reescribir carrera, tráfico o persecución.
 
 ## Validación reproducible
 
@@ -28,6 +27,7 @@ La validación host usada para esta auditoría se mantiene fuera del repositorio
 - CTest: `D:\\Pryectos PSVITA\\.nfsmw-work\\host-rival-final`.
 - Catálogo y rutas: `D:\\Pryectos PSVITA\\.nfsmw-work\\event-metadata`.
 - Modelos rivales: `D:\\Pryectos PSVITA\\.nfsmw-work\\opponent-models`.
+- Modelo policial: `D:\\Pryectos PSVITA\\.nfsmw-work\\police-models`.
 
 El build de host y el smoke de `DriveScreen` cargan el catálogo, el sidecar de
 barreras, el BMW del jugador y el Mustang rival. La ejecución en Vita3K queda

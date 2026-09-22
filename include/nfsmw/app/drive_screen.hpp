@@ -29,6 +29,8 @@ struct DriveFrameTelemetry {
     std::size_t player_drawn_triangles = 0;
     bool opponent_vehicle_loaded = false;
     std::size_t opponent_vehicle_triangles = 0;
+    bool police_vehicle_loaded = false;
+    std::size_t police_vehicle_triangles = 0;
     std::size_t rear_mirror_agents = 0;
     bool race_active = false;
     float race_distance = 0.0f;
@@ -153,6 +155,7 @@ private:
     bool pursuit_started_ = false;
     bool rival_started_ = false;
     float traffic_wheel_angles_[32]{};
+    float police_wheel_angles_[5]{};
     float player_wheel_angle_ = 0.0f;
     float rival_wheel_angle_ = 0.0f;
     drive::EventBarrierRuntime event_barrier_runtime_{};

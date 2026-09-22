@@ -163,6 +163,10 @@ presupuesto de memoria por tile separado para Vita3K.
   `VehicleSimulator`, heat de 1 a 5, contacto, estado `Busted` y escape con
   temporizador independiente. Así el evento de persecución ya tiene un ciclo
   reproducible y no depende de memoria dinámica.
+- El conversor compartido también prepara `COPMIDSIZE` con su nomenclatura
+  `DAMAGE0_*`, y `DriveScreen` lo carga de forma opcional desde `POLICE` sin
+  tocar el estado de persecución; las siluetas procedurales siguen cubriendo
+  instalaciones que no hayan generado el pack.
 - `tools/original_race_route.py` deriva un `first.nfr` reproducible desde esa
   red. `DriveScreen` inicia `RaceRuntime` cuando el recurso existe, avanza la
   distancia y gates con el mismo suelo residente y conserva free roam si no

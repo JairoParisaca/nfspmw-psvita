@@ -33,6 +33,10 @@ OPPONENT_FALLBACK_COLORS = {
     "SLR": (35, 36, 38, 255),
 }
 
+POLICE_FALLBACK_COLORS = {
+    "COPMIDSIZE": (24, 42, 92, 255),
+}
+
 
 def chunks(data: bytes, begin: int = 0, end: int | None = None):
     end = len(data) if end is None else end
@@ -213,17 +217,41 @@ def resize_rgba(image: bytes, width: int, height: int, size: int = 124):
     return resize_nearest(image, width, height, size, size)
 
 
+def select_model_objects(all_objects: list[dict], model: str, lod: str):
+    """Select a stable body/wheel subset for civilian or police vehicles.
+
+    Police geometry uses damage-state names (``DAMAGE0_*_A``) instead of the
+    civilian ``BASE/KIT00`` layout. Keeping that naming knowledge in the
+    converter lets the NFCT/NFAW format and runtime stay model agnostic.
+    """
+    if model.startswith("COP"):
+        police_lod = lod if lod in "ABCD" else "C"
+        prefix = f"{model}_KIT00_DAMAGE0_"
+        parts = (
+            "BODY", "COP_LIGHTS", "FRONT_BUMPER", "FRONT_WINDOW", "HOOD",
+            "LEFT_BRAKELIGHT", "LEFT_DOOR", "LEFT_HEADLIGHT",
+            "LEFT_REAR_DOOR", "REAR_BUMPER", "RIGHT_BRAKELIGHT",
+            "RIGHT_DOOR", "RIGHT_HEADLIGHT", "RIGHT_REAR_DOOR", "TRUNK",
+        )
+        names = {prefix + part + "_" + police_lod for part in parts}
+        wheel_name = f"{model}_KIT00_FRONT_TIRE_{police_lod}"
+    else:
+        names = {f"{model}_BASE_{lod}", f"{model}_KIT00_BODY_{lod}",
+                 f"{model}_KIT00_FRONT_WINDOW_{lod}"}
+        wheel_name = f"{model}_KIT00_FRONT_TIRE_{lod}"
+    selected = [item for item in all_objects if item["name"] in names]
+    wheel = next((item for item in all_objects
+                  if item["name"] == wheel_name), None)
+    return selected, wheel
+
+
 def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     root = game / "CARS" / model
     geometry_path = root / "GEOMETRY.BIN"
     if not geometry_path.is_file():
         raise FileNotFoundError(geometry_path)
     all_objects = objects(geometry_path.read_bytes())
-    names = {f"{model}_BASE_{lod}", f"{model}_KIT00_BODY_{lod}",
-             f"{model}_KIT00_FRONT_WINDOW_{lod}"}
-    selected = [item for item in all_objects if item["name"] in names]
-    wheel_name = f"{model}_KIT00_FRONT_TIRE_{lod}"
-    wheel = next((item for item in all_objects if item["name"] == wheel_name), None)
+    selected, wheel = select_model_objects(all_objects, model, lod)
     if not selected or wheel is None:
         raise ValueError(f"{model}: selected geometry or wheel is missing")
     wanted = {key for item in selected + [wheel]
@@ -241,17 +269,18 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
         "WINDOW_RIGHT_REAR")}
     used = sorted({remap.get(key, key) for key in wanted})
     missing = [f"0x{key:08x}" for key in used if key not in textures]
-    if missing and model in OPPONENT_FALLBACK_COLORS:
+    fallback_colors = {**OPPONENT_FALLBACK_COLORS, **POLICE_FALLBACK_COLORS}
+    if missing and model in fallback_colors:
         # The installed PC pack keeps the career paint/decal records in a
         # shared bundle that is not always present in the loose CARS files.
         # Keep the geometry usable with a deterministic career-color swatch; the report
         # records this bounded fallback so a later texture converter can
         # replace it without changing the NFCT layout.
-        fallback = bytes(OPPONENT_FALLBACK_COLORS[model])
+        fallback = bytes(fallback_colors[model])
         for key in used:
             if key not in textures:
                 textures[key] = {
-                    "name": f"MUSTANGGT_FALLBACK_{key:08x}",
+                    "name": f"{model}_FALLBACK_{key:08x}",
                     "width": 1,
                     "height": 1,
                     "pixels": fallback,
@@ -314,7 +343,12 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
             parts.append(part)
 
     for item in selected:
-        add(item)
+        # Keep police light geometry distinguishable from the body so the
+        # bounded pursuit renderer can reserve a small prefix for it without
+        # scanning or duplicating the full mesh.
+        semantic_part = (5 if model.startswith("COP") and
+                         "_COP_LIGHTS_" in item["name"] else 0)
+        add(item, semantic_part)
     # Four wheel instances preserve the same bounded layout used by Karl's
     # traffic preparation; NFAW records the part for runtime wheel rotation.
     pivots = []
@@ -357,6 +391,14 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
             "opaque glass approximation",
             "BMWM3GTRE46_SKIN1 uses VINYLS.BIN over an approximate silver base",
             "original career vinyl configuration is not decoded",
+        ]
+    if model in POLICE_FALLBACK_COLORS:
+        report["purpose"] = "police_pursuit"
+        report["limitations"] = [
+            "damage0 police body and light geometry are selected at the requested LOD",
+            "unresolved police materials use a deterministic dark-blue swatch",
+            "cop light animation and original damage states remain pending",
+            "procedural pursuit physics remains independent from the model pack",
         ]
     (output / "car.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))

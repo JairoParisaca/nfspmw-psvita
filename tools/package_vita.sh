@@ -16,6 +16,7 @@ WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
 WORLD_TEXTURE_ROOT="${NFSMW_WORLD_TEXTURE_ROOT:-}"
 PLAYER_VEHICLE_ROOT="${NFSMW_PLAYER_VEHICLE_ROOT:-}"
 OPPONENT_ROOT="${NFSMW_OPPONENT_ROOT:-}"
+POLICE_ROOT="${NFSMW_POLICE_ROOT:-}"
 EVENT_CATALOG_ROOT="${NFSMW_EVENT_CATALOG_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
@@ -40,6 +41,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v4-compressed-standalone $0 <ruta-juego>" >&2
     echo "Coche jugador opcional: NFSMW_PLAYER_VEHICLE_ROOT=/ruta/BMWM3GTRE46 $0 <ruta-juego>" >&2
     echo "Modelos rivales opcionales: NFSMW_OPPONENT_ROOT=/ruta/opponents $0 <ruta-juego>" >&2
+    echo "Modelo policial opcional: NFSMW_POLICE_ROOT=/ruta/police $0 <ruta-juego>" >&2
     echo "Catálogo de eventos opcional: NFSMW_EVENT_CATALOG_ROOT=/ruta/eventos $0 <ruta-juego>" >&2
     exit 2
 fi
@@ -161,6 +163,11 @@ copy_optional_world_pack() {
         cp -R "$WORLD_PACK_ROOT/EVENTS/." "$PACKAGE_ROOT/nfsmw/WORLD/EVENTS/"
         echo "Rutas de eventos NFR1 copiadas: $PACKAGE_ROOT/nfsmw/WORLD/EVENTS"
     fi
+    if [[ -d "$WORLD_PACK_ROOT/POLICE" ]]; then
+        mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/POLICE"
+        cp -R "$WORLD_PACK_ROOT/POLICE/." "$PACKAGE_ROOT/nfsmw/WORLD/POLICE/"
+        echo "Modelos policiales NFCT copiados: $PACKAGE_ROOT/nfsmw/WORLD/POLICE"
+    fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
 }
 
@@ -207,6 +214,24 @@ copy_optional_opponents() {
     mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS"
     cp -R "$local_opponent_root/." "$PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS/"
     echo "Modelos rivales NFCT copiados: $PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS"
+}
+
+copy_optional_police() {
+    local local_police_root="$POLICE_ROOT"
+    if [[ -z "$local_police_root" && -n "$WORLD_PACK_ROOT" &&
+          -d "$WORLD_PACK_ROOT/POLICE" ]]; then
+        local_police_root="$WORLD_PACK_ROOT/POLICE"
+    fi
+    if [[ -z "$local_police_root" ]]; then
+        return 0
+    fi
+    if [[ ! -d "$local_police_root" ]]; then
+        echo "No existe el directorio policial: $local_police_root" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/POLICE"
+    cp -R "$local_police_root/." "$PACKAGE_ROOT/nfsmw/WORLD/POLICE/"
+    echo "Modelo policial NFCT copiado: $PACKAGE_ROOT/nfsmw/WORLD/POLICE"
 }
 
 copy_optional_event_catalog() {
@@ -387,6 +412,7 @@ copy_optional_extracted_frontend
 copy_optional_world_pack
 copy_optional_player_vehicle
 copy_optional_opponents
+copy_optional_police
 copy_optional_event_catalog
 copy_optional_world_textures
 

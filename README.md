@@ -661,7 +661,9 @@ disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
 a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`,
 el sidecar opcional `events.nfb` y su informe a `WORLD/`, junto con
 `EVENTS/*.nfr` cuando existen, activando la progresión de eventos y la
-telemetría de barreras verificadas.
+telemetría de barreras verificadas. `NFSMW_POLICE_ROOT` copia opcionalmente
+`COPMIDSIZE` a `WORLD/POLICE`; la persecución carga ese modelo con rueda
+animada y vuelve al dibujo procedural si el pack no existe.
 
 Para preparar el rival visual desde la instalación original, el mismo
 conversor reutilizado por tráfico acepta `MUSTANGGT` y deja todo bajo el árbol
@@ -678,6 +680,20 @@ Coloca o empaqueta el directorio resultante como
 `WORLD/OPPONENTS/`. Si faltan los registros de pintura de carrera en los BUN
 sueltos, el conversor usa una muestra de color determinista por modelo y lo
 deja anotado en `car.json`; la geometría y las ruedas siguen siendo originales.
+
+El mismo conversor reconoce la nomenclatura `DAMAGE0_*` del coche policial
+original y prepara el modelo de persecución:
+
+```powershell
+python tools\original_traffic_pack.py `
+  "$env:NFSMW_GAME_ROOT" `
+  "$env:NFSMW_PORT_WORK_ROOT\police-models" `
+  --models COPMIDSIZE --lod C
+```
+
+Coloca el resultado como `WORLD/POLICE/COPMIDSIZE/`. El estado de persecución
+permanece separado del pack visual, y el runtime conserva su fallback
+procedural si el directorio no está disponible.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
