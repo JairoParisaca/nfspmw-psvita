@@ -109,9 +109,10 @@ presupuesto de memoria por tile separado para Vita3K.
 - Alimentar `WorldRuntime` con el pack producido y conservar `TileStream` como
   dueño de la residencia. La ruta host ya está validada; queda conectarla a la
   pantalla Vita y al ciclo de cámara de conducción.
-- Conectar el callback de materiales a `TextureCache` y a las texturas TPK
-  reales; si una textura no está disponible, usar el color de diagnóstico sin
-  romper la geometría.
+- `WorldTexturePack` ya lee el atlas NFTP por ID, y `WorldTextureCache` lo
+  mantiene bajo un presupuesto LRU compartido con el render. El smoke y el
+  probe usan esta misma ruta; queda conectar la instancia a la pantalla Vita
+  y al backend GXM/vita2d.
 - Integrar culling por esfera, clipping near/far y `TriangleBudget` antes de
   enviar la cola al backend.
 - Medir el backend GXM/vita2d en Vita3K antes de declararlo terminado.

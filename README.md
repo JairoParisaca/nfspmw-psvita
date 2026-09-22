@@ -164,6 +164,13 @@ priorizada (`High`, `Normal`, `Low`) y una caché LRU con presupuesto fijo en
 bytes. La implementación es síncrona para poder probarla en el host; su API ya
 está separada para conectarla a un hilo de carga de Vita más adelante.
 
+La ruta de texturas del mundo ya comparte esa arquitectura: `WorldTexturePack`
+lee `textures.nfi`/`textures.nft` bajo demanda y `WorldTextureCache` aplica el
+presupuesto LRU antes de entregar `TextureView` a `WorldRuntime`. El probe y el
+smoke usan la misma clase, por lo que el diagnóstico de aciertos, fallos y
+residencia no depende de un lector alternativo. El siguiente paso es conectar
+esta instancia al ciclo de pantalla Vita y al backend GXM/vita2d.
+
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
 los encabezados `HUFF` y `RAWW`. `nfsmw_huff_test` decodifica un bloque HUFF

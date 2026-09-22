@@ -207,6 +207,11 @@ else()
 
     target_link_libraries(nfsmw_texture_format_test PRIVATE nfsmw_core)
 
+    add_executable(nfsmw_world_texture_pack_probe
+        tools/world_texture_pack_probe.cpp
+    )
+    target_link_libraries(nfsmw_world_texture_pack_probe PRIVATE nfsmw_render)
+
     add_executable(nfsmw_vp6_probe
         tools/vp6_probe.cpp
     )

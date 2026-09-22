@@ -36,6 +36,7 @@ add_library(nfsmw_render STATIC
     src/render/software_rasterizer.cpp
     src/render/render_queue.cpp
     src/render/texture_cache.cpp
+    src/render/world_texture_pack.cpp
     src/render/world_projection.cpp
     src/render/world_map.cpp
     src/render/world_renderer.cpp

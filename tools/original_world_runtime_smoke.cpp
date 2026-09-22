@@ -1,12 +1,11 @@
 #include "nfsmw/world/world_runtime.hpp"
+#include "nfsmw/render/world_texture_pack.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <string>
 #include <vector>
 
 namespace {
@@ -32,95 +31,10 @@ bool finite_uv(const nfsmw::world::TilePackUv& uv) {
     return true;
 }
 
-struct NftpRecord {
-    std::uint32_t offset = 0;
-    std::uint32_t size = 0;
-    std::uint32_t width = 0;
-    std::uint32_t height = 0;
-};
-
-struct NftpTexture {
-    bool loaded = false;
-    std::vector<std::uint32_t> pixels;
-};
-
-struct NftpLookup {
-    std::ifstream pixels;
-    std::vector<NftpRecord> records;
-    std::vector<NftpTexture> textures;
-    std::size_t hits = 0;
-    std::size_t misses = 0;
-
-    bool open(const char* root) {
-        const std::string base(root);
-        std::ifstream index(base + "/textures.nfi", std::ios::binary);
-        pixels.open(base + "/textures.nft", std::ios::binary);
-        if (!index || !pixels) {
-            return false;
-        }
-        char magic[4]{};
-        std::uint32_t version = 0;
-        std::uint32_t count = 0;
-        index.read(magic, sizeof(magic));
-        index.read(reinterpret_cast<char*>(&version), sizeof(version));
-        index.read(reinterpret_cast<char*>(&count), sizeof(count));
-        if (!index || std::string(magic, sizeof(magic)) != "NFTP" ||
-            version != 2u || count == 0u || count > 100000u) {
-            return false;
-        }
-        records.resize(count);
-        textures.resize(count);
-        for (NftpRecord& record : records) {
-            std::uint32_t opaque = 0;
-            index.read(reinterpret_cast<char*>(&record.offset), sizeof(record.offset));
-            index.read(reinterpret_cast<char*>(&record.size), sizeof(record.size));
-            index.read(reinterpret_cast<char*>(&record.width), sizeof(record.width));
-            index.read(reinterpret_cast<char*>(&record.height), sizeof(record.height));
-            index.read(reinterpret_cast<char*>(&opaque), sizeof(opaque));
-            if (!index || record.size == 0u || record.width == 0u ||
-                record.height == 0u || record.size != record.width * record.height * 4u) {
-                // Zero-sized records are valid placeholders for an unresolved
-                // source hash; malformed dimensions are rejected below.
-                if (record.size != 0u) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    nfsmw::render::TextureView lookup(std::uint32_t id) {
-        if (id == 0u || id > records.size()) {
-            ++misses;
-            return {};
-        }
-        const std::size_t index = id - 1u;
-        const NftpRecord& record = records[index];
-        if (record.size == 0u) {
-            ++misses;
-            return {};
-        }
-        NftpTexture& texture = textures[index];
-        if (!texture.loaded) {
-            texture.pixels.resize(record.width * record.height);
-            pixels.seekg(record.offset, std::ios::beg);
-            pixels.read(reinterpret_cast<char*>(texture.pixels.data()),
-                        static_cast<std::streamsize>(record.size));
-            if (!pixels) {
-                texture.pixels.clear();
-                ++misses;
-                return {};
-            }
-            texture.loaded = true;
-        }
-        ++hits;
-        return {texture.pixels.data(), record.width, record.height};
-    }
-};
-
 nfsmw::render::TextureView nftp_lookup(void* raw, std::uint32_t id) {
     return raw == nullptr ? nfsmw::render::TextureView{}
-                          : static_cast<NftpLookup*>(raw)->lookup(id);
+                          : static_cast<nfsmw::render::WorldTextureCache*>(raw)
+                                ->lookup(id);
 }
 
 } // namespace
@@ -132,8 +46,10 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    NftpLookup nftp;
-    if (argc == 3 && !nftp.open(argv[2])) {
+    std::vector<nfsmw::render::TextureCacheEntry> texture_entries(256);
+    nfsmw::render::WorldTextureCache nftp_cache(
+        texture_entries.data(), texture_entries.size(), 16u * 1024u * 1024u);
+    if (argc == 3 && !nftp_cache.open(argv[2])) {
         std::fprintf(stderr, "invalid NFTP texture pack: %s\n", argv[2]);
         return 1;
     }
@@ -251,9 +167,11 @@ int main(int argc, char** argv) {
         sample_tile->bounds_center[1] - view_distance,
         sample_tile->bounds_center[2] + view_distance * 0.25f,
         0.0f, 0.0f, projection};
+    nftp_cache.begin_frame();
     const auto stats = runtime.render(
         {pixels.data(), depth.data(), width, height, width}, camera,
-        argc == 3 ? nftp_lookup : nullptr, argc == 3 ? &nftp : nullptr);
+        argc == 3 ? nftp_lookup : nullptr,
+        argc == 3 ? &nftp_cache : nullptr);
     if (!stats.valid || stats.tiles_considered == 0 ||
         stats.input_triangles == 0 || stats.queued_triangles == 0) {
         std::fprintf(stderr,
@@ -278,7 +196,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(uv_records),
                 runtime.stream().resident_count(), stats.input_triangles,
                 stats.queued_triangles, stats.drawn_triangles, colored,
-                nftp.hits, nftp.misses);
+                nftp_cache.lookup_hits(), nftp_cache.lookup_misses());
     runtime.close();
     return 0;
 }
