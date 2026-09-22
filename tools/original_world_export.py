@@ -33,6 +33,7 @@ TEXTURES = 0x00134012
 DESCRIPTOR = 0x00134B02
 VERTEX_BUFFER = 0x00134B01
 INDEX_BUFFER = 0x00134B03
+MATERIAL = 0x00134C02
 SCENERY_INFO = 0x00034102
 SCENERY_INSTANCES = 0x00034103
 
@@ -93,6 +94,17 @@ def printable_run(data: mmap.mmap, begin: int, end: int) -> str:
     return bytes(data[begin:cursor]).decode("ascii", "ignore")
 
 
+def first_printable_run(data: mmap.mmap, begin: int, end: int,
+                        minimum: int = 4) -> str:
+    for cursor in range(begin, end):
+        if not 0x20 <= data[cursor] <= 0x7E:
+            continue
+        candidate = printable_run(data, cursor, end)
+        if len(candidate) >= minimum:
+            return candidate
+    return ""
+
+
 OBJECT_MARKERS = (
     "OBJ_",
     "ARC_",
@@ -149,6 +161,7 @@ class Mesh:
     streams: tuple[VertexStream, ...]
     index_offset: int
     index_bytes: int
+    material_names: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -173,6 +186,7 @@ def descriptor_base(data: mmap.mmap, payload: int, end: int) -> int | None:
 def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
                key: int, name: str) -> Mesh | None:
     descriptors: list[Descriptor] = []
+    material_names: list[str] = []
     stream_ranges: list[tuple[int, int]] = []
     index_offset = 0
     index_bytes = 0
@@ -215,6 +229,10 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
                 if (mesh_end - begin) % 2 == 0:
                     index_offset = begin
                     index_bytes = mesh_end - begin
+            elif mesh_tag == MATERIAL:
+                candidate = first_printable_run(data, mesh_payload, mesh_end)
+                if candidate and candidate not in material_names:
+                    material_names.append(candidate[:24])
 
     if not descriptors or not stream_ranges or not index_bytes:
         return None
@@ -240,7 +258,7 @@ def parse_mesh(data: mmap.mmap, group_payload: int, group_end: int,
            for descriptor in descriptors):
         return None
     return Mesh(key, name, tuple(descriptors), tuple(streams), index_offset,
-                index_bytes)
+                index_bytes, tuple(material_names))
 
 
 def parse_group(data: mmap.mmap, payload: int, end: int) -> Mesh | None:
@@ -599,11 +617,13 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
         material_records = []
         for mesh in sorted(meshes.values(), key=lambda candidate: candidate.key):
             texture_indices = sorted({descriptor.texture_index
-                                      for descriptor in mesh.descriptors})
+                                      for descriptor in mesh.descriptors
+                                      if descriptor.texture_index < 0x10000})
             material_records.append({
                 "key": mesh.key,
                 "name": mesh.name,
                 "texture_indices": texture_indices,
+                "material_names": list(mesh.material_names),
                 "descriptors": len(mesh.descriptors),
             })
         material_manifest = output / "world-materials.json"
