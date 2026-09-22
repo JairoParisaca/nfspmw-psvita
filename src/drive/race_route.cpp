@@ -228,7 +228,7 @@ bool RaceRoute::project(const Point3& position, float vehicle_yaw,
         const float dx = right.x - left.x;
         const float dy = right.y - left.y;
         const float dz = right.z - left.z;
-        const float length_squared = dx * dx + dy * dy + dz * dz;
+        const float length_squared = dx * dx + dy * dy;
         if (!finite(length_squared) || length_squared <= 0.000001f) {
             continue;
         }
