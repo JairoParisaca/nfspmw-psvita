@@ -152,7 +152,8 @@ medir Vita3K con la misma instrumentación que el smoke host.
 La ruta Vita de GPU ya tiene un adaptador opcional en
 `src/platform/vita/render_backend.cpp`. `VitaRenderBackend` consume la misma
 cola `RenderBackend`, mantiene una caché fija de 32 texturas, agrupa lotes de
-64 triángulos y traduce el depth reciprocal del renderer portable. El ejecutable
+64 triángulos, configura filtrado lineal y repetición de sampler, y traduce el
+depth reciprocal del renderer portable. El ejecutable
 lo activa con `NFSMW_VITA_GPU=ON`. `DriveScreen` envía el HUD como overlay RGBA
 después de la cola 3D, con el mismo retículo de diagnóstico del smoke host; si
 `vita2d_init_advanced` falla, la pantalla conserva el renderer de software. La

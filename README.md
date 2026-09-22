@@ -44,7 +44,8 @@ sin acoplar la física al lector de tiles.
 El renderer expone además `RenderBackend`: el host conserva el rasterizador de
 diagnóstico y Vita3K puede consumir la misma cola desde un backend GXM/vita2d.
 El adaptador opcional `src/platform/vita/render_backend.cpp` mantiene una
-caché fija de 32 texturas y envía lotes de 64 triángulos; se habilita al
+caché fija de 32 texturas con filtrado lineal y envía lotes de 64 triángulos;
+se habilita al
 configurar Vita con `-DNFSMW_VITA_GPU=ON`, envía el HUD como overlay RGBA
 después de la cola 3D y vuelve al software si la reserva de vita2d falla.
 `TrafficGraph` ya valida el grafo `NFTR` de carreteras y permite muestrear

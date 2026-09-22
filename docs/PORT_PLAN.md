@@ -123,8 +123,9 @@ presupuesto de memoria por tile separado para Vita3K.
   spans contiguos por material, y `DriveFrameTelemetry` conserva los contadores
   de cada frame para comparar CPU, residencia y caché en Vita3K.
 - `src/platform/vita/render_backend.cpp` ya implementa el adaptador opcional
-  Vita2D: cachea 32 atlas RGBA, sube lotes de 64 triángulos y convierte el
-  depth reciprocal del renderer portable a Z normalizado de GPU. Se activa con
+  Vita2D: cachea 32 atlas RGBA, configura sampler lineal/repetible, sube lotes
+  de 64 triángulos y convierte el depth reciprocal del renderer portable a Z
+  normalizado de GPU. Se activa con
   `NFSMW_VITA_GPU=ON`; si la reserva GXM falla, `DriveScreen` mantiene el
   backend de software. El HUD se rasteriza en un overlay RGBA separado y se
   presenta después de la cola 3D, por lo que la ruta GPU conserva la misma

@@ -154,6 +154,12 @@ void* VitaRenderBackend::texture_for(render::TextureView view) {
     if (texture == nullptr) {
         return nullptr;
     }
+    // Match the sampler state used by the original Vita renderer: world
+    // materials may cross tile seams and need linear filtering at speed.
+    sceGxmTextureSetUAddrMode(&texture->gxm_tex, SCE_GXM_TEXTURE_ADDR_REPEAT);
+    sceGxmTextureSetVAddrMode(&texture->gxm_tex, SCE_GXM_TEXTURE_ADDR_REPEAT);
+    vita2d_texture_set_filters(texture, SCE_GXM_TEXTURE_FILTER_LINEAR,
+                               SCE_GXM_TEXTURE_FILTER_LINEAR);
     auto* destination = static_cast<std::uint32_t*>(
         vita2d_texture_get_datap(texture));
     const unsigned stride = vita2d_texture_get_stride(texture) / sizeof(
@@ -222,6 +228,12 @@ void VitaRenderBackend::draw_overlay(const std::uint32_t* pixels,
         overlay_texture_ = vita2d_create_empty_texture(width, height);
         overlay_width_ = width;
         overlay_height_ = height;
+        if (overlay_texture_ != nullptr) {
+            vita2d_texture_set_filters(
+                static_cast<vita2d_texture*>(overlay_texture_),
+                SCE_GXM_TEXTURE_FILTER_LINEAR,
+                SCE_GXM_TEXTURE_FILTER_LINEAR);
+        }
     }
     auto* texture = static_cast<vita2d_texture*>(overlay_texture_);
     if (texture == nullptr) {
