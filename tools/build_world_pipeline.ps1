@@ -110,7 +110,8 @@ Invoke-Checked 'python' @($raceRouteTool, $trafficGraph, $raceRoute)
 
 $eventStep = "[$(if ($Textured) { 7 } else { 6 })/$totalSteps]"
 Write-Host "$eventStep Catalogando la cadena de eventos de gameplay.bin"
-Invoke-Checked 'python' @($eventCatalogTool, $gameRoot, $eventCatalog)
+Invoke-Checked 'python' @($eventCatalogTool, $gameRoot, $eventCatalog,
+    '--traffic-graph', $trafficGraph, '--routes-root', $exportRoot)
 
 $trafficStep = if ($Textured) { 8 } else { 7 }
 Write-Host "[$trafficStep/$totalSteps] Preparando modelos originales de tráfico NFCT"

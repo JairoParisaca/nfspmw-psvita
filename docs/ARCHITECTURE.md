@@ -98,7 +98,9 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   proveedor de mundo sin reescribir la física.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
-  desbloqueos y límites antes de exponer descriptores a la aplicación.
+  desbloqueos y límites antes de exponer descriptores a la aplicación; las
+  rutas NFR1 por evento viven bajo `WORLD/EVENTS` y siguen siendo datos
+  externos al ejecutable.
 - `drive/career_runtime` mantiene la cadena de eventos en estado fijo: evento
   actual, intentos, victorias y máscara de completados. Permite reintentos sin
   perder progreso y sólo desbloquea el siguiente evento cuando el anterior se

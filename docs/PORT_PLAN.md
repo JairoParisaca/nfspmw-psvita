@@ -171,7 +171,10 @@ presupuesto de memoria por tile separado para Vita3K.
   transición al siguiente evento sin cargar el vault completo. `DriveScreen`
   descubre `WORLD/events.nfe` automáticamente, inicia el primer evento y
   expone `complete_event` para confirmar la victoria sin acoplar la progresión
-  al renderer.
+  al renderer. Cuando recibe el NFTR, el generador también escribe una ruta
+  NFR1 determinista por evento bajo `WORLD/EVENTS`, de modo que el cambio de
+  evento selecciona una ruta concreta aunque los marcadores privados todavía
+  no se hayan convertido.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.

@@ -650,7 +650,8 @@ activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
 disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
 a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`
-y su informe opcional a `WORLD/`, activando la progresión de eventos.
+y su informe opcional a `WORLD/`, junto con `EVENTS/*.nfr` cuando existen,
+activando la progresión de eventos.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
@@ -684,8 +685,10 @@ python tools\original_event_catalog.py `
 ```
 
 El resultado `events.nfe` valida los seis identificadores encontrados en
-`GLOBAL/gameplay.bin`; el runtime mantiene la progresión y deja los marcadores
-espaciales y oponentes concretos como la siguiente extensión.
+`GLOBAL/gameplay.bin`. Si se proporciona el NFTR, el mismo comando genera
+`EVENTS/<id>.nfr` para cada evento mediante selecciones deterministas de la red;
+el runtime mantiene la progresión y deja los marcadores originales y los
+oponentes concretos como la siguiente extensión.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

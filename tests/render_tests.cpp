@@ -969,6 +969,16 @@ void test_event_catalog_and_career() {
         assert(external_catalog.count() == 6u);
         assert(external_catalog.find("16.2.1") != nullptr);
     }
+    const char* external_route_path = std::getenv("NFSMW_EVENT_ROUTE_PATH");
+    if (external_route_path != nullptr && external_route_path[0] != '\0') {
+        nfsmw::drive::Point3 points[4096]{};
+        float lengths[4096]{};
+        nfsmw::drive::RaceGate gates[32]{};
+        nfsmw::drive::RaceRoute route(
+            points, 4096, lengths, 4096, gates, 32);
+        assert(route.load(external_route_path));
+        assert(route.total_length() >= 100.0f && route.gate_count() > 0u);
+    }
 
     std::filesystem::remove_all(root);
 }

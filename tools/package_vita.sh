@@ -154,6 +154,11 @@ copy_optional_world_pack() {
         cp -R "$WORLD_PACK_ROOT/TRAFFIC/." "$PACKAGE_ROOT/nfsmw/WORLD/TRAFFIC/"
         echo "Modelos de tráfico NFCT copiados: $PACKAGE_ROOT/nfsmw/WORLD/TRAFFIC"
     fi
+    if [[ -d "$WORLD_PACK_ROOT/EVENTS" ]]; then
+        mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/EVENTS"
+        cp -R "$WORLD_PACK_ROOT/EVENTS/." "$PACKAGE_ROOT/nfsmw/WORLD/EVENTS/"
+        echo "Rutas de eventos NFR1 copiadas: $PACKAGE_ROOT/nfsmw/WORLD/EVENTS"
+    fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
 }
 
