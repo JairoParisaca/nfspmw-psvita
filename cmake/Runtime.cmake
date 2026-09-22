@@ -72,6 +72,7 @@ add_library(nfsmw_world STATIC
     src/world/tile_stream.cpp
     src/world/tile_pack.cpp
     src/world/world_runtime.cpp
+    src/world/world_scene.cpp
 )
 target_include_directories(nfsmw_world PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(nfsmw_world PUBLIC nfsmw_platform nfsmw_render)

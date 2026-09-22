@@ -1,5 +1,4 @@
-#include "nfsmw/world/world_runtime.hpp"
-#include "nfsmw/render/world_texture_pack.hpp"
+#include "nfsmw/world/world_scene.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,12 +30,6 @@ bool finite_uv(const nfsmw::world::TilePackUv& uv) {
     return true;
 }
 
-nfsmw::render::TextureView nftp_lookup(void* raw, std::uint32_t id) {
-    return raw == nullptr ? nfsmw::render::TextureView{}
-                          : static_cast<nfsmw::render::WorldTextureCache*>(raw)
-                                ->lookup(id);
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -44,14 +37,6 @@ int main(int argc, char** argv) {
         std::fprintf(stderr,
                      "usage: nfsmw_original_world_runtime_smoke <world-pack-root> [texture-pack-root]\n");
         return 2;
-    }
-
-    std::vector<nfsmw::render::TextureCacheEntry> texture_entries(256);
-    nfsmw::render::WorldTextureCache nftp_cache(
-        texture_entries.data(), texture_entries.size(), 16u * 1024u * 1024u);
-    if (argc == 3 && !nftp_cache.open(argv[2])) {
-        std::fprintf(stderr, "invalid NFTP texture pack: %s\n", argv[2]);
-        return 1;
     }
 
     nfsmw::world::TilePackReader reader;
@@ -113,14 +98,20 @@ int main(int argc, char** argv) {
     // are commonly only a few MiB and 24k primitives exceed that budget).
     std::vector<nfsmw::world::TileSlot> slots(9);
     std::vector<nfsmw::render::RenderPrimitive> queue(24000);
+    std::vector<nfsmw::render::TextureCacheEntry> texture_entries(256);
     nfsmw::world::WorldRuntimeConfig config{};
     config.stream.radius = 1;
     config.stream.max_loads_per_update = 9;
     config.stream.byte_capacity = 96u * 1024u * 1024u;
     config.render.max_triangles = 24000;
-    nfsmw::world::WorldRuntime runtime(
-        slots.data(), slots.size(), queue.data(), queue.size(), config);
-    if (!runtime.open(argv[1])) {
+    nfsmw::world::WorldScene scene(
+        slots.data(), slots.size(), queue.data(), queue.size(),
+        texture_entries.data(), texture_entries.size(),
+        16u * 1024u * 1024u, config);
+    if (!scene.open(argv[1], argc == 3 ? argv[2] : nullptr)) {
+        if (argc == 3) {
+            std::fprintf(stderr, "invalid world or NFTP texture pack\n");
+        }
         std::fprintf(stderr, "world runtime could not open pack\n");
         return 1;
     }
@@ -129,15 +120,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     const nfsmw::world::TileCoord center{first->x, first->y};
-    const auto update = runtime.update(center, true);
-    if (!update.success || runtime.stream().resident_count() == 0) {
+    const auto update = scene.update(center, true);
+    if (!update.success || scene.runtime().stream().resident_count() == 0) {
         std::fprintf(stderr, "world runtime failed to make the first tile resident\n");
         return 1;
     }
 
     const nfsmw::world::TilePackTile* sample_tile = nullptr;
-    for (std::size_t i = 0; i < runtime.stream().slot_capacity(); ++i) {
-        const auto* slot = runtime.stream().slot(i);
+    for (std::size_t i = 0; i < scene.runtime().stream().slot_capacity(); ++i) {
+        const auto* slot = scene.runtime().stream().slot(i);
         if (slot != nullptr && slot->loaded && slot->payload != nullptr) {
             sample_tile = static_cast<const nfsmw::world::TilePackTile*>(
                 slot->payload);
@@ -167,11 +158,9 @@ int main(int argc, char** argv) {
         sample_tile->bounds_center[1] - view_distance,
         sample_tile->bounds_center[2] + view_distance * 0.25f,
         0.0f, 0.0f, projection};
-    nftp_cache.begin_frame();
-    const auto stats = runtime.render(
+    const auto stats = scene.render(
         {pixels.data(), depth.data(), width, height, width}, camera,
-        argc == 3 ? nftp_lookup : nullptr,
-        argc == 3 ? &nftp_cache : nullptr);
+        {});
     if (!stats.valid || stats.tiles_considered == 0 ||
         stats.input_triangles == 0 || stats.queued_triangles == 0) {
         std::fprintf(stderr,
@@ -194,9 +183,9 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(world_triangles),
                 static_cast<unsigned long long>(road_triangles),
                 static_cast<unsigned long long>(uv_records),
-                runtime.stream().resident_count(), stats.input_triangles,
+                scene.runtime().stream().resident_count(), stats.input_triangles,
                 stats.queued_triangles, stats.drawn_triangles, colored,
-                nftp_cache.lookup_hits(), nftp_cache.lookup_misses());
-    runtime.close();
+                scene.textures().lookup_hits(), scene.textures().lookup_misses());
+    scene.close();
     return 0;
 }

@@ -169,7 +169,9 @@ lee `textures.nfi`/`textures.nft` bajo demanda y `WorldTextureCache` aplica el
 presupuesto LRU antes de entregar `TextureView` a `WorldRuntime`. El probe y el
 smoke usan la misma clase, por lo que el diagnóstico de aciertos, fallos y
 residencia no depende de un lector alternativo. El siguiente paso es conectar
-esta instancia al ciclo de pantalla Vita y al backend GXM/vita2d.
+esta instancia al ciclo de pantalla Vita y al backend GXM/vita2d. `WorldScene`
+ya ofrece esa composición con `open`, `update`, `render` y `ground`, manteniendo
+los pools de memoria fuera de la clase para que Vita defina su presupuesto.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce

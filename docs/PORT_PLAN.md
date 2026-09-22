@@ -109,6 +109,9 @@ presupuesto de memoria por tile separado para Vita3K.
 - Alimentar `WorldRuntime` con el pack producido y conservar `TileStream` como
   dueño de la residencia. La ruta host ya está validada; queda conectarla a la
   pantalla Vita y al ciclo de cámara de conducción.
+- `WorldScene` ya compone `WorldRuntime` y `WorldTextureCache` con una interfaz
+  única `open/update/render/ground`; la app Vita solo debe aportar sus pools de
+  memoria y su backend GXM/vita2d.
 - `WorldTexturePack` ya lee el atlas NFTP por ID, y `WorldTextureCache` lo
   mantiene bajo un presupuesto LRU compartido con el render. El smoke y el
   probe usan esta misma ruta; queda conectar la instancia a la pantalla Vita
