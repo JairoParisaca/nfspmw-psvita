@@ -192,8 +192,10 @@ jugador y las dibuja con el backend seleccionado. `pursuit_active()` y los
 campos `pursuit_*` de `DriveFrameTelemetry` permiten conectar después sirenas,
 bloqueos y HUD sin reescribir `DriveScene`.
 En los demás eventos con una ruta NFR1, inicia `RaceOpponentRuntime` en el
-mismo punto de composición; el rival se actualiza después del jugador y su
-fallback rojo/amarillo comparte el límite de batches con policía y tráfico.
+mismo punto de composición; el rival se actualiza después del jugador y carga
+el modelo opcional de `WORLD/OPPONENTS/MUSTANGGT` con el mismo lector NFCT/NFAW
+que el tráfico. Si falta el pack, el fallback rojo/amarillo comparte el límite
+de batches con policía y tráfico.
 `app/drive_hud` dibuja una capa independiente con velocidad, nitro, tráfico,
 progreso de carrera y mini mapa de la ruta; puede reemplazarse por el atlas
 original sin tocar el mundo ni la física.

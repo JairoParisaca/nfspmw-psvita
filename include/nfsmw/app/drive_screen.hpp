@@ -26,6 +26,8 @@ struct DriveFrameTelemetry {
     std::size_t texture_misses = 0;
     std::size_t traffic_drawn_triangles = 0;
     std::size_t player_drawn_triangles = 0;
+    bool opponent_vehicle_loaded = false;
+    std::size_t opponent_vehicle_triangles = 0;
     std::size_t rear_mirror_agents = 0;
     bool race_active = false;
     float race_distance = 0.0f;
@@ -90,6 +92,8 @@ public:
     std::size_t traffic_model_triangles() const;
     bool player_vehicle_loaded() const;
     std::size_t player_vehicle_triangles() const;
+    bool opponent_vehicle_loaded() const;
+    std::size_t opponent_vehicle_triangles() const;
     bool race_loaded() const;
     bool event_catalog_loaded() const;
     bool event_barriers_loaded() const;
@@ -140,6 +144,7 @@ private:
     bool rival_started_ = false;
     float traffic_wheel_angles_[32]{};
     float player_wheel_angle_ = 0.0f;
+    float rival_wheel_angle_ = 0.0f;
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };

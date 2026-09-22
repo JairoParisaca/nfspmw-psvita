@@ -131,6 +131,9 @@ int main(int argc, char** argv) {
     std::printf("player_vehicle_loaded=%u player_vehicle_triangles=%zu\n",
                 screen.player_vehicle_loaded() ? 1u : 0u,
                 screen.player_vehicle_triangles());
+    std::printf("opponent_vehicle_loaded=%u opponent_vehicle_triangles=%zu\n",
+                screen.opponent_vehicle_loaded() ? 1u : 0u,
+                screen.opponent_vehicle_triangles());
     std::printf("race_loaded=%u\n", screen.race_loaded() ? 1u : 0u);
     const nfsmw::drive::EventDescriptor* event = screen.current_event();
     std::printf("events_loaded=%u current_event=%s opponent=%s\n",

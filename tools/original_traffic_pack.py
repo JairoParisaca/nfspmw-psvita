@@ -235,6 +235,22 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
         "WINDOW_RIGHT_REAR")}
     used = sorted({remap.get(key, key) for key in wanted})
     missing = [f"0x{key:08x}" for key in used if key not in textures]
+    if missing and model == "MUSTANGGT":
+        # The installed PC pack keeps the career paint/decal records in a
+        # shared bundle that is not always present in the loose CARS files.
+        # Keep the geometry usable with a deterministic red swatch; the report
+        # records this bounded fallback so a later texture converter can
+        # replace it without changing the NFCT layout.
+        fallback = bytes((178, 28, 38, 255))
+        for key in used:
+            if key not in textures:
+                textures[key] = {
+                    "name": f"MUSTANGGT_FALLBACK_{key:08x}",
+                    "width": 1,
+                    "height": 1,
+                    "pixels": fallback,
+                }
+        missing = []
     if missing:
         raise ValueError(f"{model}: unresolved traffic materials {missing}")
     atlas_size = 512
@@ -321,6 +337,14 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
               "limitations": ["opaque glass approximation",
                               "procedural brake lamps are used until the original traffic-light material is mapped",
                               "original traffic material switching pending"]}
+    if model == "MUSTANGGT":
+        report["purpose"] = "race_opponent_fallback"
+        report["limitations"] = [
+            "career paint/decal records absent from loose PC bundles use a deterministic red swatch",
+            "opaque glass approximation",
+            "procedural brake lamps are used until the original traffic-light material is mapped",
+            "original traffic material switching pending",
+        ]
     if model == "BMWM3GTRE46":
         report["purpose"] = "player_vehicle"
         report["limitations"] = [

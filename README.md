@@ -663,6 +663,22 @@ el sidecar opcional `events.nfb` y su informe a `WORLD/`, junto con
 `EVENTS/*.nfr` cuando existen, activando la progresión de eventos y la
 telemetría de barreras verificadas.
 
+Para preparar el rival visual desde la instalación original, el mismo
+conversor reutilizado por tráfico acepta `MUSTANGGT` y deja todo bajo el árbol
+de trabajo:
+
+```powershell
+python tools\original_traffic_pack.py `
+  "$env:NFSMW_GAME_ROOT" `
+  "$env:NFSMW_PORT_WORK_ROOT\opponent-models" `
+  --models MUSTANGGT
+```
+
+Coloca o empaqueta el directorio resultante como
+`WORLD/OPPONENTS/MUSTANGGT`. Si faltan los dos registros de pintura de carrera
+en los BUN sueltos, el conversor usa una muestra roja determinista y lo deja
+anotado en `car.json`; la geometría y las ruedas siguen siendo las originales.
+
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
 

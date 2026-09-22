@@ -204,10 +204,12 @@ presupuesto de memoria por tile separado para Vita3K.
   NFAW ya expone pivotes y radio de rueda; los ángulos de giro se acumulan por
   agente y se aplican a las piezas de rueda cuando el backend dibuja el modelo,
   sin obligar a cargar metadata cuando no existe.
-- Resolver los marcadores espaciales de cada evento, añadir bloqueos de
-  carretera y sustituir el rival procedural por los modelos/oponentes
-  originales; el catálogo, la progresión, la carrera rival y la persecución
-  básica ya usan el mismo ciclo fijo.
+- Resolver los marcadores espaciales de cada evento y añadir bloqueos de
+  carretera. `original_traffic_pack.py --models MUSTANGGT` ya prepara un
+  modelo NFCT/NFAW de 2.489 triángulos para el rival; `DriveScreen` lo carga
+  desde `WORLD/OPPONENTS/MUSTANGGT` y conserva el rival procedural si no está
+  disponible. Los presets individuales de RAZOR/RONNIE/BULL y el mapeo de
+  barreras a instancias del mundo siguen siendo extensiones separadas.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
   frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y

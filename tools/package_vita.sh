@@ -15,6 +15,7 @@ FRONTEND_PROBE_ROOT="${NFSMW_FRONTEND_PROBE_ROOT:-$WORK_ROOT/frontend-probe}"
 WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
 WORLD_TEXTURE_ROOT="${NFSMW_WORLD_TEXTURE_ROOT:-}"
 PLAYER_VEHICLE_ROOT="${NFSMW_PLAYER_VEHICLE_ROOT:-}"
+OPPONENT_ROOT="${NFSMW_OPPONENT_ROOT:-}"
 EVENT_CATALOG_ROOT="${NFSMW_EVENT_CATALOG_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
@@ -38,6 +39,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/stream-world-v1-standalone $0 <ruta-juego>" >&2
     echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v4-compressed-standalone $0 <ruta-juego>" >&2
     echo "Coche jugador opcional: NFSMW_PLAYER_VEHICLE_ROOT=/ruta/BMWM3GTRE46 $0 <ruta-juego>" >&2
+    echo "Modelos rivales opcionales: NFSMW_OPPONENT_ROOT=/ruta/opponents $0 <ruta-juego>" >&2
     echo "Catálogo de eventos opcional: NFSMW_EVENT_CATALOG_ROOT=/ruta/eventos $0 <ruta-juego>" >&2
     exit 2
 fi
@@ -187,6 +189,24 @@ copy_optional_player_vehicle() {
         fi
     done
     echo "Coche jugador NFCT copiado: $PACKAGE_ROOT/nfsmw/WORLD/PLAYER/BMWM3GTRE46"
+}
+
+copy_optional_opponents() {
+    local local_opponent_root="$OPPONENT_ROOT"
+    if [[ -z "$local_opponent_root" && -n "$WORLD_PACK_ROOT" &&
+          -d "$WORLD_PACK_ROOT/OPPONENTS" ]]; then
+        local_opponent_root="$WORLD_PACK_ROOT/OPPONENTS"
+    fi
+    if [[ -z "$local_opponent_root" ]]; then
+        return 0
+    fi
+    if [[ ! -d "$local_opponent_root" ]]; then
+        echo "No existe el directorio de oponentes: $local_opponent_root" >&2
+        exit 1
+    fi
+    mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS"
+    cp -R "$local_opponent_root/." "$PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS/"
+    echo "Modelos rivales NFCT copiados: $PACKAGE_ROOT/nfsmw/WORLD/OPPONENTS"
 }
 
 copy_optional_event_catalog() {
@@ -366,6 +386,7 @@ fi
 copy_optional_extracted_frontend
 copy_optional_world_pack
 copy_optional_player_vehicle
+copy_optional_opponents
 copy_optional_event_catalog
 copy_optional_world_textures
 
