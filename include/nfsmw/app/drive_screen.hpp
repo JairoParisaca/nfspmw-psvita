@@ -21,6 +21,7 @@ struct DriveFrameTelemetry {
     std::size_t texture_hits = 0;
     std::size_t texture_misses = 0;
     std::size_t traffic_drawn_triangles = 0;
+    std::size_t rear_mirror_agents = 0;
     bool race_active = false;
     float race_distance = 0.0f;
     std::size_t race_gate = 0;
@@ -78,6 +79,7 @@ private:
     std::size_t render_traffic(render::RasterTarget target,
                                const render::WorldCamera& camera,
                                render::RenderBackend backend);
+    std::size_t render_rear_mirror(render::RasterTarget target) const;
     void clear_target();
 
     std::uint32_t* pixels_ = nullptr;

@@ -64,6 +64,9 @@ de carretera para que las consultas de suelo repetidas no recorran toda la
 geometría residente. `render_world_map` aporta un overlay de carreteras y
 marcadores con recorte y memoria del llamador, útil para recuperar el mapa de
 conducción sin acoplarlo a Vita2D.
+La pantalla también proyecta un retrovisor HUD acotado para los agentes que
+quedan detrás del jugador; comparte el overlay RGBA del backend Vita2D y deja
+el número de agentes visibles en `DriveFrameTelemetry`.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 

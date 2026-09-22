@@ -187,6 +187,29 @@ bool project_world_point(const render::WorldCamera& camera,
     return std::isfinite(projected.depth);
 }
 
+void overlay_rect(render::RasterTarget target, int left, int top, int width,
+                  int height, std::uint32_t color) {
+    if (target.pixels == nullptr || target.width == 0 || target.height == 0 ||
+        width <= 0 || height <= 0) {
+        return;
+    }
+    const int right = left + width;
+    const int bottom = top + height;
+    const int clipped_left = left < 0 ? 0 : left;
+    const int clipped_top = top < 0 ? 0 : top;
+    const int clipped_right = right > static_cast<int>(target.width)
+        ? static_cast<int>(target.width) : right;
+    const int clipped_bottom = bottom > static_cast<int>(target.height)
+        ? static_cast<int>(target.height) : bottom;
+    for (int y = clipped_top; y < clipped_bottom; ++y) {
+        std::uint32_t* row = target.pixels +
+            static_cast<std::size_t>(y) * target.pitch;
+        for (int x = clipped_left; x < clipped_right; ++x) {
+            row[x] = color;
+        }
+    }
+}
+
 } // namespace
 
 DriveScreen::DriveScreen(std::uint32_t* pixels, unsigned width,
@@ -631,10 +654,12 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
         race != nullptr ? race->next_gate_index : 0u,
         telemetry_.simulation.traffic_count,
         telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable};
+    std::size_t rear_mirror_agents = 0;
     if (backend.submit_overlay != nullptr) {
         std::memset(hud_overlay_pixels, 0, sizeof(hud_overlay_pixels));
         render::RasterTarget overlay_target{
             hud_overlay_pixels, nullptr, width_, height_, width_};
+        rear_mirror_agents = render_rear_mirror(overlay_target);
         render_drive_hud(overlay_target, hud_state);
         // Keep the first GPU smoke unmistakable even when the selected spawn
         // tile has no visible scenery in its near plane.
@@ -647,6 +672,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
         backend.submit_overlay(backend.context, hud_overlay_pixels, width_,
                                height_, width_);
     } else {
+        rear_mirror_agents = render_rear_mirror(target);
         render_drive_hud(target, hud_state);
     }
     ++telemetry_.frame_index;
@@ -658,6 +684,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.texture_hits = world_scene.textures().lookup_hits();
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
     telemetry_.traffic_drawn_triangles = traffic_drawn;
+    telemetry_.rear_mirror_agents = rear_mirror_agents;
     if (telemetry_.frame_index % 60u == 0u) {
         platform::log(
             "[nfsmw-drive] frame=%u tiles=%u tile_bytes=%u input=%u "
@@ -685,6 +712,88 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
         pixels_[static_cast<std::size_t>(cy) * pitch_ + cx] = 0xffffffffu;
     }
     return stats;
+}
+
+std::size_t DriveScreen::render_rear_mirror(
+    render::RasterTarget target) const {
+    const drive::VehicleState* state = player();
+    if (state == nullptr || target.pixels == nullptr || target.width < 360 ||
+        target.height < 200 || target.pitch < target.width) {
+        return 0;
+    }
+    const int mirror_width = target.width >= 640 ? 320 :
+                             static_cast<int>(target.width) / 2;
+    const int mirror_height = target.height >= 260 ? 104 : 80;
+    const int mirror_left = (static_cast<int>(target.width) - mirror_width) / 2;
+    const int mirror_top = 80;
+    if (mirror_left < 0 || mirror_top + mirror_height >=
+            static_cast<int>(target.height)) {
+        return 0;
+    }
+    const int inner_left = mirror_left + 4;
+    const int inner_top = mirror_top + 4;
+    const int inner_width = mirror_width - 8;
+    const int inner_height = mirror_height - 8;
+    overlay_rect(target, mirror_left, mirror_top, mirror_width, mirror_height,
+                 0xff080a0cu);
+    overlay_rect(target, inner_left, inner_top, inner_width, inner_height,
+                 0xff25313au);
+    // A restrained horizon and center mark make the reverse direction clear
+    // even when no NPC is currently inside the rear frustum.
+    overlay_rect(target, inner_left, inner_top + inner_height / 2,
+                 inner_width, 1, 0xff53636cu);
+    overlay_rect(target, mirror_left + mirror_width / 2, inner_top + 8, 1,
+                 inner_height - 16, 0xff4b5a60u);
+
+    const float sine = std::sin(state->yaw);
+    const float cosine = std::cos(state->yaw);
+    const float center_x = static_cast<float>(mirror_left + mirror_width / 2);
+    const float center_y = static_cast<float>(inner_top + inner_height * 0.55f);
+    const float projection_scale = static_cast<float>(inner_width) * 0.42f;
+    std::size_t drawn = 0;
+    for (unsigned index = 0; index < kTrafficAgentCapacity; ++index) {
+        const drive::TrafficAgent* agent = traffic_simulation.agent(index);
+        if (agent == nullptr || !agent->active) {
+            continue;
+        }
+        const float dx = agent->vehicle.position.x - state->position.x;
+        const float dy = agent->vehicle.position.y - state->position.y;
+        const float rear_distance = -(dx * sine + dy * cosine);
+        const float lateral = dx * cosine - dy * sine;
+        if (!std::isfinite(rear_distance) || !std::isfinite(lateral) ||
+            rear_distance < 0.75f || rear_distance > 55.0f ||
+            std::fabs(lateral) > rear_distance * 1.35f) {
+            continue;
+        }
+        const float projected_x = center_x + lateral * projection_scale /
+                                  rear_distance;
+        const float projected_y = center_y -
+            (agent->vehicle.position.z - state->position.z) *
+                projection_scale * 0.5f / rear_distance;
+        const int car_width = static_cast<int>(
+            std::fmax(5.0f, std::fmin(26.0f, projection_scale * 0.16f /
+                                      rear_distance)));
+        const int car_height = static_cast<int>(
+            std::fmax(3.0f, std::fmin(16.0f, car_width * 0.58f)));
+        const int car_left = static_cast<int>(projected_x) - car_width / 2;
+        const int car_top = static_cast<int>(projected_y) - car_height / 2;
+        const std::uint32_t body = (agent->model & 1u) != 0u
+            ? 0xffa77b45u : 0xffaeb9c0u;
+        overlay_rect(target, car_left, car_top, car_width, car_height, body);
+        if (car_width >= 8) {
+            overlay_rect(target, car_left + car_width / 5, car_top + 1,
+                         car_width * 3 / 5, car_height / 3,
+                         0xff39434au);
+        }
+        if (agent->vehicle.braking > 0.5f && car_width >= 6) {
+            overlay_rect(target, car_left + 1, car_top + car_height - 2, 2, 2,
+                         0xff2020ffu);
+            overlay_rect(target, car_left + car_width - 3,
+                         car_top + car_height - 2, 2, 2, 0xff2020ffu);
+        }
+        ++drawn;
+    }
+    return drawn;
 }
 
 std::size_t DriveScreen::render_traffic(

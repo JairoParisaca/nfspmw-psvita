@@ -151,7 +151,7 @@ progreso de carrera y mini mapa de la ruta; puede reemplazarse por el atlas
 original sin tocar el mundo ni la física.
 `DriveFrameTelemetry` conserva por frame el estado de simulación, la carrera,
 el tráfico activo, la residencia de tiles/texturas, los triángulos enviados y
-los aciertos/fallos de caché; la aplicación lo registra cada 60 frames para
+los aciertos/fallos de caché y los agentes visibles en el retrovisor; la aplicación lo registra cada 60 frames para
 medir Vita3K con la misma instrumentación que el smoke host.
 
 La ruta Vita de GPU ya tiene un adaptador opcional en

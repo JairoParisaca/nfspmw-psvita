@@ -163,6 +163,10 @@ presupuesto de memoria por tile separado para Vita3K.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.
+- El retrovisor HUD ya proyecta hasta 32 agentes que quedan detrás del jugador
+  dentro de 55 m, con marco, horizonte, escala de profundidad y lámparas de
+  freno. Se dibuja en el mismo overlay RGBA que usa Vita2D y en el framebuffer
+  del host, sin ampliar los pools de geometría.
 - `tools/original_traffic_pack.py` convierte la geometría y texturas de
   `CARS/TRAF4DSEDA` y `CARS/TRAFTAXI` de la instalación PC en NFCT/NFAW y
   atlas RGBA desechables. `DriveScreen` carga ambos modelos con memoria fija y

@@ -84,12 +84,12 @@ int main(int argc, char** argv) {
         frame.traffic_count, screen.texture_hits(), screen.texture_misses(),
         non_sky, player != nullptr ? 1u : 0u);
     std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
-                "texture_bytes=%zu traffic_drawn=%zu race=%u "
+                "texture_bytes=%zu traffic_drawn=%zu mirror_agents=%zu race=%u "
                 "race_distance=%.2f gate=%zu\n",
                 static_cast<unsigned long long>(telemetry.frame_index),
                 telemetry.resident_tiles, telemetry.resident_tile_bytes,
                 telemetry.resident_textures, telemetry.resident_texture_bytes,
-                telemetry.traffic_drawn_triangles,
+                telemetry.traffic_drawn_triangles, telemetry.rear_mirror_agents,
                 telemetry.race_active ? 1u : 0u, telemetry.race_distance,
                 telemetry.race_gate);
     std::printf("traffic_loaded=%u traffic_roads=%zu\n",
