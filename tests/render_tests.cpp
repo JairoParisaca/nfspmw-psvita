@@ -1177,6 +1177,8 @@ void test_event_catalog_and_career() {
     const nfsmw::drive::EventDescriptor* profiled = catalog.find("16.1.0");
     assert(profiled != nullptr && profiled->profile_valid);
     assert(std::strcmp(profiled->opponent_preset, "RAZORMUSTANG") == 0);
+    assert(profiled->opponent_preset_count == 1u);
+    assert(std::strcmp(profiled->opponent_presets[0], "RAZORMUSTANG") == 0);
     assert(profiled->difficulty_level == 75 &&
            profiled->opponent_skill_level == 20);
     assert(std::fabs(profiled->catchup_derivative - 0.005f) < 0.0001f);
@@ -1213,6 +1215,47 @@ void test_event_catalog_and_career() {
     assert(restored.restore(catalog, saved_state));
     assert(restored.state().status == nfsmw::drive::CareerStatus::Complete);
     assert(restored.state().wins == 3u && restored.state().attempts == 4u);
+
+    // NFP1 v2 carries the bounded opponent list while the catalog reader
+    // keeps accepting the v1 record written above.
+    {
+        std::ofstream output(root / "events.nfp", std::ios::binary |
+                             std::ios::trunc);
+        output.write("NFP1", 4);
+        write_binary(output, static_cast<std::uint32_t>(2));
+        write_binary(output, static_cast<std::uint32_t>(1));
+        char id[16]{};
+        char preset[24]{};
+        std::strncpy(id, "16.1.0", sizeof(id) - 1u);
+        std::strncpy(preset, "RAZORMUSTANG", sizeof(preset) - 1u);
+        output.write(id, sizeof(id));
+        write_binary(output, static_cast<std::uint32_t>(2));
+        output.write(preset, sizeof(preset));
+        std::memset(preset, 0, sizeof(preset));
+        std::strncpy(preset, "MUSTANGGT", sizeof(preset) - 1u);
+        output.write(preset, sizeof(preset));
+        std::memset(preset, 0, sizeof(preset));
+        for (unsigned index = 2; index <
+             nfsmw::drive::kOpponentPresetCapacity; ++index) {
+            output.write(preset, sizeof(preset));
+        }
+        write_binary(output, static_cast<std::int32_t>(75));
+        write_binary(output, static_cast<std::int32_t>(20));
+        write_binary(output, 0.0f);
+        write_binary(output, 0.005f);
+        write_binary(output, 0.0f);
+        write_binary(output, 0.0f);
+        write_binary(output, 60.0f);
+        write_binary(output, static_cast<std::uint32_t>(2));
+    }
+    nfsmw::drive::EventDescriptor v2_descriptors[4]{};
+    nfsmw::drive::EventCatalog v2_catalog(v2_descriptors, 4);
+    assert(v2_catalog.load(path.string().c_str()));
+    const nfsmw::drive::EventDescriptor* v2_profile =
+        v2_catalog.find("16.1.0");
+    assert(v2_profile != nullptr && v2_profile->profile_valid);
+    assert(v2_profile->opponent_preset_count == 2u);
+    assert(std::strcmp(v2_profile->opponent_presets[1], "MUSTANGGT") == 0);
 
     const char* external_path = std::getenv("NFSMW_EVENT_CATALOG_PATH");
     if (external_path != nullptr && external_path[0] != '\0') {

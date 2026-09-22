@@ -740,9 +740,11 @@ python tools\original_event_catalog.py `
 
 El resultado `events.nfe` valida los seis identificadores encontrados en
 `GLOBAL/gameplay.bin`. El conversor lee las exportaciones VPAK acotadas de la
-clase `gameplay`; `events.nfp` serializa los perfiles de rival verificables
-(`PresetRide`, `DifficultyLevel`, `SkillLevel`, `MinimumAIPerformance` y los
-parámetros de catch-up) sin copiar el vault. El informe `events.json` conserva
+clase `gameplay`; `events.nfp` serializa hasta ocho `PresetRide` por evento y
+los perfiles verificables (`DifficultyLevel`, `SkillLevel`,
+`MinimumAIPerformance` y los parámetros de catch-up) sin copiar el vault. El
+runtime usa el primero para la carrera actual y deja la lista disponible para
+el selector de parrilla futuro. El informe `events.json` conserva
 además el offset y el perfil de texto cercano que se pudo verificar, y esos
 metadatos alimentan la semilla estable de la selección de ruta. Si se
 proporciona el NFTR, el mismo comando genera `EVENTS/<id>.nfr` para cada evento;

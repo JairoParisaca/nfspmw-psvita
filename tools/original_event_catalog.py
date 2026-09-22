@@ -452,13 +452,18 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
     # runtime can opt into exact source tuning when this file is present.
     profile_output = output.with_name("events.nfp")
     with profile_output.open("wb") as stream:
-        stream.write(struct.pack("<4sII", b"NFP1", 1, len(rows)))
+        # Version 2 keeps the legacy scalar tuning and adds the bounded list
+        # of opponent presets. Runtime readers still accept NFP1 version 1.
+        stream.write(struct.pack("<4sII", b"NFP1", 2, len(rows)))
         for event_id, *_ in rows:
             source = metadata[event_id]
-            presets = source.get("opponent_presets", [])
-            preset = presets[0] if presets else ""
+            presets = source.get("opponent_presets", [])[:8]
             stream.write(fixed(event_id, 16))
-            stream.write(fixed(preset, 24))
+            stream.write(struct.pack("<I", len(presets)))
+            for preset in presets:
+                stream.write(fixed(preset, 24))
+            for _ in range(8 - len(presets)):
+                stream.write(bytes(24))
             stream.write(struct.pack(
                 "<ii5fI",
                 int(source.get("DifficultyLevel", -1)),
@@ -477,6 +482,8 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
         "source": str(gameplay),
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "profile_sidecar": str(profile_output),
+        "profile_format": "NFP1/v2",
+        "profile_preset_capacity": 8,
         "events": [
             {
                 "id": event_id,

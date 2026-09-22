@@ -115,8 +115,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   perfil/modo textual que rodean cada identificador verificado. La semilla de
   ruta usa esa procedencia para mantener eventos reproducibles sin acoplar el
   runtime al layout privado de `gameplay.bin`. Además valida exportaciones VPAK
-  acotadas y escribe `events.nfp` con los perfiles `PresetRide`, dificultad,
-  habilidad y catch-up que puede consumir el runtime. El sidecar `events.nfb`
+  acotadas y escribe `events.nfp` con hasta ocho perfiles `PresetRide`,
+  dificultad, habilidad y catch-up que puede consumir el runtime. El primer
+  preset alimenta la carrera actual y la lista completa queda disponible para
+  una futura parrilla multioponente. El sidecar `events.nfb`
   lleva hasta 32 referencias `BARRIER_SPLINE_*` por evento y
   `EventBarrierCatalog` las valida de forma opcional. `EventBarrierRuntime`
   las ordena y muestrea sobre la ruta con una posición provisional, de modo que
