@@ -28,6 +28,9 @@ struct CareerState {
 class CareerRuntime {
 public:
     bool start(const EventCatalog& catalog, std::size_t first_event = 0);
+    // Restores only a ready/complete career state. A running race is never
+    // resumed from disk; callers must start the event again explicitly.
+    bool restore(const EventCatalog& catalog, const CareerState& saved);
     void reset();
 
     bool begin_event();

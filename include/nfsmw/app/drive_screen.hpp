@@ -4,6 +4,7 @@
 #include "nfsmw/drive/event_barrier_catalog.hpp"
 #include "nfsmw/drive/event_barrier_runtime.hpp"
 #include "nfsmw/drive/event_catalog.hpp"
+#include "nfsmw/drive/career_store.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
 #include "nfsmw/drive/race_opponent_runtime.hpp"
 #include "nfsmw/render/render_backend.hpp"
@@ -47,6 +48,8 @@ struct DriveFrameTelemetry {
     std::uint32_t career_completed_mask = 0;
     std::size_t career_wins = 0;
     std::size_t career_attempts = 0;
+    bool career_save_loaded = false;
+    bool career_save_write_failed = false;
     std::size_t police_drawn_triangles = 0;
     std::size_t pursuit_units = 0;
     float pursuit_heat = 0.0f;
@@ -152,6 +155,8 @@ private:
     char race_path_[256]{};
     char player_path_[256]{};
     char event_path_[256]{};
+    char career_save_path_[256]{};
+    char career_alias_[32] = "PLAYER";
     bool pursuit_started_ = false;
     bool rival_started_ = false;
     float traffic_wheel_angles_[32]{};
@@ -160,6 +165,7 @@ private:
     float rival_wheel_angle_ = 0.0f;
     drive::EventBarrierRuntime event_barrier_runtime_{};
     DriveFrameTelemetry telemetry_{};
+    drive::CareerStore career_store_{};
     bool open_ = false;
 };
 

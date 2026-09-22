@@ -179,6 +179,13 @@ bool join_path(const char* directory, const char* name, char* output,
     return written > 0 && static_cast<std::size_t>(written) < capacity;
 }
 
+bool sibling_path(const char* path, const char* name, char* output,
+                  std::size_t capacity) {
+    char parent[256]{};
+    return path_directory(path, parent, sizeof(parent)) &&
+        join_path(parent, name, output, capacity);
+}
+
 unsigned load_traffic_vehicle_models(const char* world_root) {
     static const char* const names[kTrafficVehicleModelCapacity] = {
         "TRAF4DSEDA", "TRAFTAXI"};
@@ -527,6 +534,9 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         close();
         return false;
     }
+    career_save_path_[0] = '\0';
+    (void)sibling_path(world_root_, "save", career_save_path_,
+                       sizeof(career_save_path_));
     if (player_path_[0] == '\0') {
         char candidate[sizeof(player_path_)]{};
         char candidate_file[sizeof(player_path_)]{};
@@ -560,6 +570,27 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     if (event_path_[0] != '\0' && event_catalog.load(event_path_) &&
         career_runtime.start(event_catalog)) {
+        if (career_save_path_[0] != '\0') {
+            drive::CareerSaveRecord saved{};
+            const drive::CareerStoreStatus status =
+                career_store_.load(career_save_path_, saved);
+            if (status == drive::CareerStoreStatus::Loaded) {
+                drive::CareerState restored{};
+                restored.current_event = saved.current_event;
+                restored.completed_mask = saved.completed_mask;
+                restored.wins = saved.wins;
+                restored.attempts = saved.attempts;
+                restored.status = static_cast<drive::CareerStatus>(
+                    saved.status);
+                if (career_runtime.restore(event_catalog, restored)) {
+                    telemetry_.career_save_loaded = true;
+                } else {
+                    platform::log("[nfsmw-drive] career save state rejected; starting fresh\n");
+                }
+            } else if (status == drive::CareerStoreStatus::Invalid) {
+                platform::log("[nfsmw-drive] career save invalid; starting fresh\n");
+            }
+        }
         char event_directory[sizeof(event_path_)]{};
         char barrier_path[sizeof(event_path_)]{};
         if (path_directory(event_path_, event_directory,
@@ -766,6 +797,7 @@ void DriveScreen::close() {
     std::memset(race_path_, 0, sizeof(race_path_));
     std::memset(player_path_, 0, sizeof(player_path_));
     std::memset(event_path_, 0, sizeof(event_path_));
+    std::memset(career_save_path_, 0, sizeof(career_save_path_));
     std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
     std::memset(police_wheel_angles_, 0, sizeof(police_wheel_angles_));
     player_wheel_angle_ = 0.0f;
@@ -1005,6 +1037,21 @@ bool DriveScreen::complete_event(bool player_won) {
     telemetry_.career_completed_mask = career.completed_mask;
     telemetry_.career_wins = career.wins;
     telemetry_.career_attempts = career.attempts;
+    if (completed && career_save_path_[0] != '\0') {
+        drive::CareerSaveRecord record{};
+        std::snprintf(record.alias, sizeof(record.alias), "%s",
+                      career_alias_);
+        record.current_event = career.current_event;
+        record.completed_mask = career.completed_mask;
+        record.wins = career.wins;
+        record.attempts = career.attempts;
+        record.status = static_cast<std::uint8_t>(career.status);
+        if (!career_store_.save(career_save_path_, record)) {
+            telemetry_.career_save_write_failed = true;
+            platform::log("[nfsmw-drive] career save write failed: %s\n",
+                          career_save_path_);
+        }
+    }
     return completed;
 }
 

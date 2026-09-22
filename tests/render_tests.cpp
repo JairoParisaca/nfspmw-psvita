@@ -1174,6 +1174,12 @@ void test_event_catalog_and_career() {
     assert(career.current_event() == nullptr);
     assert(career.state().wins == 3u && career.state().attempts == 4u);
 
+    nfsmw::drive::CareerState saved_state = career.state();
+    nfsmw::drive::CareerRuntime restored;
+    assert(restored.restore(catalog, saved_state));
+    assert(restored.state().status == nfsmw::drive::CareerStatus::Complete);
+    assert(restored.state().wins == 3u && restored.state().attempts == 4u);
+
     const char* external_path = std::getenv("NFSMW_EVENT_CATALOG_PATH");
     if (external_path != nullptr && external_path[0] != '\0') {
         nfsmw::drive::EventDescriptor external_descriptors[16]{};

@@ -151,5 +151,8 @@ int main(int argc, char** argv) {
                 telemetry.event_barrier_markers,
                 telemetry.event_barrier_drawn_triangles,
                 telemetry.event_barrier_positions_provisional ? 1u : 0u);
+    std::printf("career_save_loaded=%u career_save_write_failed=%u\n",
+                telemetry.career_save_loaded ? 1u : 0u,
+                telemetry.career_save_write_failed ? 1u : 0u);
     return player != nullptr && render.valid ? 0 : 1;
 }

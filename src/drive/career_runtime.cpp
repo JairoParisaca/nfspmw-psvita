@@ -19,6 +19,46 @@ bool CareerRuntime::start(const EventCatalog& catalog, std::size_t first_event) 
     return unlocked(first_event);
 }
 
+bool CareerRuntime::restore(const EventCatalog& catalog,
+                            const CareerState& saved) {
+    if (!catalog.loaded() || catalog.count() == 0u ||
+        catalog.count() > 32u) {
+        return false;
+    }
+    const std::uint32_t valid_bits = catalog.count() == 32u
+        ? 0xffffffffu : (1u << catalog.count()) - 1u;
+    if ((saved.completed_mask & ~valid_bits) != 0u ||
+        (saved.current_event != 0xffffu &&
+         saved.current_event >= catalog.count())) {
+        return false;
+    }
+    if (saved.current_event == 0xffffu &&
+        saved.status != CareerStatus::Complete) {
+        return false;
+    }
+    if (saved.current_event != 0xffffu &&
+        saved.status == CareerStatus::Complete) {
+        return false;
+    }
+    catalog_ = &catalog;
+    state_ = saved;
+    // Disk never resumes a half-finished race. It returns to the event menu.
+    if (state_.status == CareerStatus::Running) {
+        state_.status = CareerStatus::Ready;
+    }
+    if (state_.status != CareerStatus::Ready &&
+        state_.status != CareerStatus::Complete) {
+        reset();
+        return false;
+    }
+    if (state_.current_event != 0xffffu &&
+        !unlocked(state_.current_event)) {
+        reset();
+        return false;
+    }
+    return true;
+}
+
 bool CareerRuntime::unlocked(std::size_t index) const {
     if (catalog_ == nullptr || index >= catalog_->count() || index >= 32u) {
         return false;
