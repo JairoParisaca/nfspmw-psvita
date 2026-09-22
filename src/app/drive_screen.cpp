@@ -706,7 +706,7 @@ std::size_t DriveScreen::render_traffic(
             // Keep traffic bounded independently from the world triangle
             // budget. The first body/wheel records are enough for a readable
             // silhouette, while a GPU backend can raise this cap later.
-            constexpr std::size_t kMaxModelTrianglesPerAgent = 96;
+            constexpr std::size_t kMaxModelTrianglesPerAgent = 100;
             constexpr std::size_t kBodyTrianglesPerAgent = 64;
             constexpr std::size_t kWheelTrianglesPerAgent = 8;
             render::RenderPrimitive batch[kMaxModelTrianglesPerAgent]{};
@@ -795,6 +795,52 @@ std::size_t DriveScreen::render_traffic(
                 }
                 primitive.depth = depth / 3.0f;
                 batch[batch_count++] = primitive;
+            }
+            // The original traffic textures do not expose a stable brake-light
+            // material across both models. Keep the effect backend-neutral by
+            // drawing two small rear lamps from the same bounded primitive
+            // batch whenever the NPC simulator is actually braking.
+            if (agent->vehicle.braking > 0.5f &&
+                batch_count + 4u <= kMaxModelTrianglesPerAgent) {
+                const float lamp_x = -1.52f;
+                const float lamp_z0 = 0.40f;
+                const float lamp_z1 = 0.58f;
+                const float lamp_half_width = 0.13f;
+                for (int lamp_side : {-1, 1}) {
+                    const float lamp_y = static_cast<float>(lamp_side) * 0.52f;
+                    const float local[4][3] = {
+                        {lamp_x, lamp_y - lamp_half_width, lamp_z0},
+                        {lamp_x, lamp_y + lamp_half_width, lamp_z0},
+                        {lamp_x, lamp_y + lamp_half_width, lamp_z1},
+                        {lamp_x, lamp_y - lamp_half_width, lamp_z1}};
+                    const unsigned triangle_indices[2][3] = {
+                        {0u, 1u, 2u}, {0u, 2u, 3u}};
+                    for (const auto& indices : triangle_indices) {
+                        render::RenderPrimitive lamp{};
+                        lamp.color = 0xff2020ffu;
+                        lamp.material = 0x7f10u +
+                            (agent->model % kTrafficVehicleModelCapacity);
+                        lamp.pass = render::RenderPass::Opaque;
+                        bool lamp_visible = true;
+                        float lamp_depth = 0.0f;
+                        for (unsigned vertex = 0; vertex < 3u; ++vertex) {
+                            const float* point = local[indices[vertex]];
+                            const float world[3] = {
+                                agent->vehicle.position.x + forward_x * point[0] +
+                                    side_x * point[1],
+                                agent->vehicle.position.y + forward_y * point[0] +
+                                    side_y * point[1],
+                                agent->vehicle.position.z + point[2]};
+                            lamp_visible = lamp_visible && project_world_point(
+                                camera, world, lamp.vertices[vertex]);
+                            lamp_depth += lamp.vertices[vertex].depth;
+                        }
+                        if (lamp_visible && std::isfinite(lamp_depth)) {
+                            lamp.depth = lamp_depth / 3.0f;
+                            batch[batch_count++] = lamp;
+                        }
+                    }
+                }
             }
             if (backend.submit_batch != nullptr && batch_count != 0) {
                 const std::size_t submitted = backend.submit_batch(

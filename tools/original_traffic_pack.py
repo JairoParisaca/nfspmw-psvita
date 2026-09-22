@@ -289,8 +289,8 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
               "lod": lod, "triangles": len(triangles), "materials": len(used),
               "atlas": [atlas_size, atlas_size], "wheel_radius": radius,
               "limitations": ["opaque glass approximation",
-                              "wheel animation metadata reserved",
-                              "original traffic lights/material switching pending"]}
+                              "procedural brake lamps are used until the original traffic-light material is mapped",
+                              "original traffic material switching pending"]}
     (output / "car.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))
 

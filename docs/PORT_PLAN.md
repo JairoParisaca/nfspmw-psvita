@@ -168,9 +168,11 @@ presupuesto de memoria por tile separado para Vita3K.
   sin obligar a cargar metadata cuando no existe.
 - Resolver las rutas de eventos originales con el mismo ciclo de actualización
   fijo.
-- Añadir luces de freno y colisiones visuales al tráfico NFCT; la animación de
-  ruedas ya usa las piezas/pivotes NFAW y conserva pruebas host para cada
-  frontera.
+- El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
+  frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
+  funcionan con software o Vita2D. La animación de ruedas usa las piezas y
+  pivotes NFAW y conserva pruebas host para cada frontera. Queda pendiente
+  sustituir esas lámparas por el material original y añadir efectos de daño.
 
 ### 6. Validación de Vita3K
 

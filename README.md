@@ -193,7 +193,9 @@ de 512×512. El pipeline los deja en `WORLD/TRAFFIC` dentro de
 `NFSMW_PORT_WORK_ROOT`; `DriveScreen` los carga con pools fijos y usa el
 billboard existente si el pack opcional falta. `NFAW` conserva las piezas,
 pivotes y radio de ruedas: el giro se acumula por agente y se aplica al modelo
-sin mezclar esa animación con la física.
+sin mezclar esa animación con la física. Cuando `VehicleState::braking` se
+activa, `DriveScreen` añade dos lámparas traseras procedurales dentro del mismo
+batch acotado.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce

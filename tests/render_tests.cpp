@@ -759,6 +759,19 @@ void test_race_route() {
     assert(traffic_simulation.active_count() == 1);
     assert(traffic_simulation.agent(0) != nullptr);
     assert(traffic_simulation.agent(0)->road_index == 1);
+
+    // A vehicle that catches a slower player must expose braking to the
+    // renderer so model-specific rear lamps can react without duplicating AI.
+    nfsmw::drive::TrafficAgent braking_agents[1]{};
+    nfsmw::drive::TrafficSimulation braking_simulation(
+        braking_agents, 1, &traffic_graph, {}, {200.0f, 1.7f, 8});
+    assert(braking_simulation.spawn(0, 0.1f, 1.0f, 9.0f, 0));
+    nfsmw::drive::VehicleState slower_player{};
+    slower_player.position = {1.0f, 8.0f, 0.0f};
+    braking_simulation.update(slower_player, 0.1f, flat_ground);
+    assert(braking_simulation.agent(0) != nullptr);
+    assert(braking_simulation.agent(0)->vehicle.braking > 0.5f);
+
     traffic_simulation.clear();
     assert(traffic_simulation.active_count() == 0);
     std::filesystem::remove_all(root);
