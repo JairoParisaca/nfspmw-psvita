@@ -4,6 +4,13 @@ Este proyecto usa versionamiento semántico. Las versiones `0.x` indican que la
 API y los formatos del port todavía pueden evolucionar; cada cambio de formato
 mantiene un lector compatible o incrementa la versión del sidecar.
 
+## 0.3.1 — 2026-09-22
+
+- El empaquetador copia `event-barriers.json` a `WORLD/` cuando el manifiesto
+  está disponible junto al catálogo de eventos.
+- Añadido `tools/release_vita.ps1` para generar manifiestos reproducibles o
+  compilar y empaquetar el VPK cuando VitaSDK está disponible.
+
 ## 0.3.0 — 2026-09-22
 
 - Añadido `tools/original_barrier_map.py`, que convierte bindings explícitos de

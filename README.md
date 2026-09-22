@@ -1,6 +1,6 @@
 # NFSMW PS Vita — primer núcleo de port
 
-Versión del port: **0.3.0**. El historial está en
+Versión del port: **0.3.1**. El historial está en
 [`CHANGELOG.md`](CHANGELOG.md) y el valor de automatización en
 [`VERSION`](VERSION). Los cambios de formato se incrementan por separado y
 mantienen lectores compatibles cuando es posible.
@@ -682,9 +682,10 @@ activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
 disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
 a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`,
-los sidecars opcionales `events.nfb`/`events.nfp` y su informe a `WORLD/`, junto con
-`EVENTS/*.nfr` cuando existen, activando la progresión de eventos y la
-telemetría de barreras verificadas. `NFSMW_POLICE_ROOT` copia opcionalmente
+los sidecars opcionales `events.nfb`/`events.nfp`, `event-barriers.json` y su
+informe a `WORLD/`, junto con `EVENTS/*.nfr` cuando existen, activando la
+progresión de eventos y la telemetría de barreras verificadas.
+`NFSMW_POLICE_ROOT` copia opcionalmente
 `COPMIDSIZE` a `WORLD/POLICE`; la persecución carga ese modelo con rueda
 animada y vuelve al dibujo procedural si el pack no existe.
 

@@ -258,6 +258,9 @@ copy_optional_event_catalog() {
     if [[ -f "$local_event_root/events.json" ]]; then
         cp -f "$local_event_root/events.json" "$PACKAGE_ROOT/nfsmw/WORLD/events.json"
     fi
+    if [[ -f "$local_event_root/event-barriers.json" ]]; then
+        cp -f "$local_event_root/event-barriers.json" "$PACKAGE_ROOT/nfsmw/WORLD/event-barriers.json"
+    fi
     echo "Catálogo NFE1 copiado: $PACKAGE_ROOT/nfsmw/WORLD/events.nfe"
 }
 
