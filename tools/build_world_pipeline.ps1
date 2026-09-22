@@ -23,7 +23,7 @@ if ($Textured) {
     $exportName = 'stream-world-v3-textured'
 }
 $exportRoot = Join-Path $workRoot ("original-export\$exportName")
-$textureRoot = Join-Path $workRoot 'original-export\world-textures-v3'
+$textureRoot = Join-Path $workRoot 'original-export\world-textures-v4-compressed'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
 $packProbe = Join-Path $buildRoot 'nfsmw_world_pack_probe.exe'

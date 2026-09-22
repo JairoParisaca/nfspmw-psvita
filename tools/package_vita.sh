@@ -34,7 +34,7 @@ if [[ -z "$GAME_ROOT" ]]; then
     echo "Modo pista opcional: NFSMW_COPY_MODE=drive $0 <ruta-juego>" >&2
     echo "Modo completo opcional: NFSMW_COPY_MODE=all $0 <ruta-juego>" >&2
     echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/world-v1 $0 <ruta-juego>" >&2
-    echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v3 $0 <ruta-juego>" >&2
+    echo "Texturas espaciales opcionales: NFSMW_WORLD_TEXTURE_ROOT=/ruta/world-textures-v4-compressed $0 <ruta-juego>" >&2
     exit 2
 fi
 

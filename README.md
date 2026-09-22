@@ -578,7 +578,7 @@ el pack preparado junto a esos datos grandes sin meterlo en el VPK:
 ```bash
 NFSMW_COPY_MODE=drive \
 NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1" \
-NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v3" \
+NFSMW_WORLD_TEXTURE_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed" \
 tools/package_vita.sh \
   "/ruta/a/Need for Speed Most Wanted" \
   "$VITA_BUILD" \
