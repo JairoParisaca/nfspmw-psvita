@@ -162,8 +162,9 @@ presupuesto de memoria por tile separado para Vita3K.
   sin obligar a cargar metadata cuando no existe.
 - Resolver las rutas de eventos originales con el mismo ciclo de actualización
   fijo.
-- Añadir luces de freno, animación de ruedas y colisiones visuales al tráfico
-  NFCT, manteniendo pruebas host para cada frontera.
+- Añadir luces de freno y colisiones visuales al tráfico NFCT; la animación de
+  ruedas ya usa las piezas/pivotes NFAW y conserva pruebas host para cada
+  frontera.
 
 ### 6. Validación de Vita3K
 
