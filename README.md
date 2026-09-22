@@ -716,9 +716,11 @@ de texto cercano que se pudo verificar, y esos metadatos alimentan la semilla
 estable de la selección de ruta. Si se proporciona el NFTR, el mismo comando
 genera `EVENTS/<id>.nfr` para cada evento; el runtime mantiene la progresión y
 genera además `events.nfb` con referencias `BARRIER_SPLINE_*` acotadas por
-evento. Esas referencias quedan listas para un mapeo posterior de instancias;
-los marcadores dinámicos, barreras dibujables y presets completos de oponente
-siguen siendo conversores separados.
+evento. `EventBarrierRuntime` convierte esas referencias en posiciones de ruta
+reproducibles y el renderer dibuja las barreras activas con telemetría explícita.
+La posición se marca como provisional hasta sustituirla por el conversor de
+instancias del mundo original; los presets completos de oponente siguen siendo
+un bloque separado.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

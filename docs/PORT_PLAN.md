@@ -185,8 +185,11 @@ presupuesto de memoria por tile separado para Vita3K.
   al renderer. Cuando recibe el NFTR, el generador también escribe una ruta
   NFR1 determinista por evento bajo `WORLD/EVENTS` y un `events.nfb` opcional
   con las referencias `BARRIER_SPLINE_*` verificadas cerca de cada evento. El
-  lector conserva esos IDs sin cargarlos en la física; el mapeo a instancias,
-  marcadores dinámicos y presets completos de oponente queda separado.
+  lector conserva esos IDs sin cargarlos en la física. `EventBarrierRuntime`
+  crea marcadores de ruta reproducibles y el renderer dibuja una señal acotada
+  para las referencias activas; la posición sigue marcada como provisional
+  hasta implementar el conversor de instancias original. Los presets completos
+  de oponente quedan separados.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.

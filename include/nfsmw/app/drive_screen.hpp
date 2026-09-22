@@ -2,6 +2,7 @@
 
 #include "nfsmw/drive/drive_scene.hpp"
 #include "nfsmw/drive/event_barrier_catalog.hpp"
+#include "nfsmw/drive/event_barrier_runtime.hpp"
 #include "nfsmw/drive/event_catalog.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
 #include "nfsmw/drive/race_opponent_runtime.hpp"
@@ -37,6 +38,9 @@ struct DriveFrameTelemetry {
     bool event_barriers_loaded = false;
     std::size_t event_barrier_count = 0;
     std::size_t event_barrier_active_count = 0;
+    std::size_t event_barrier_markers = 0;
+    std::size_t event_barrier_drawn_triangles = 0;
+    bool event_barrier_positions_provisional = false;
     std::size_t career_event = 0xffffu;
     std::uint32_t career_completed_mask = 0;
     std::size_t career_wins = 0;
@@ -98,6 +102,9 @@ public:
     bool event_catalog_loaded() const;
     bool event_barriers_loaded() const;
     const drive::EventBarrierDescriptor* current_event_barriers() const;
+    const drive::EventBarrierRuntime& event_barrier_runtime() const {
+        return event_barrier_runtime_;
+    }
     const drive::EventDescriptor* current_event() const;
     bool complete_event(bool player_won);
     bool pursuit_active() const;
@@ -128,6 +135,9 @@ private:
     std::size_t render_rival(render::RasterTarget target,
                              const render::WorldCamera& camera,
                              render::RenderBackend backend);
+    std::size_t render_event_barriers(render::RasterTarget target,
+                                      const render::WorldCamera& camera,
+                                      render::RenderBackend backend);
     void clear_target();
 
     std::uint32_t* pixels_ = nullptr;
@@ -145,6 +155,7 @@ private:
     float traffic_wheel_angles_[32]{};
     float player_wheel_angle_ = 0.0f;
     float rival_wheel_angle_ = 0.0f;
+    drive::EventBarrierRuntime event_barrier_runtime_{};
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };

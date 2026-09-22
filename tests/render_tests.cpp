@@ -8,6 +8,7 @@
 #include "nfsmw/drive/race_route.hpp"
 #include "nfsmw/drive/race_runtime.hpp"
 #include "nfsmw/drive/event_barrier_catalog.hpp"
+#include "nfsmw/drive/event_barrier_runtime.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
@@ -655,6 +656,33 @@ void test_race_route() {
     assert(std::fabs(projected_distance - 150.0f) < 0.01f);
     assert(race.next_gate(50.0f) == race.gate(0));
     assert(race.next_gate(100.0f) == nullptr);
+
+    nfsmw::drive::EventBarrierDescriptor barrier_descriptor{};
+    barrier_descriptor.count = 3u;
+    barrier_descriptor.spline_ids[0] = 223u;
+    barrier_descriptor.spline_ids[1] = 719u;
+    barrier_descriptor.spline_ids[2] = 991u;
+    barrier_descriptor.active[0] = 1u;
+    barrier_descriptor.active[1] = 0u;
+    barrier_descriptor.active[2] = 1u;
+    nfsmw::drive::EventBarrierRuntime barrier_runtime;
+    assert(barrier_runtime.bind(barrier_descriptor, race));
+    assert(barrier_runtime.bound() && barrier_runtime.count() == 3u);
+    assert(barrier_runtime.active_count() == 2u);
+    assert(barrier_runtime.provisional());
+    float previous_distance = -1.0f;
+    for (std::size_t index = 0; index < barrier_runtime.count(); ++index) {
+        const auto* marker = barrier_runtime.marker(index);
+        assert(marker != nullptr && marker->spline_id != 0u);
+        assert(marker->distance >= previous_distance);
+        assert(std::isfinite(marker->position.x) &&
+               std::isfinite(marker->position.y) &&
+               std::isfinite(marker->position.z) &&
+               std::isfinite(marker->yaw));
+        previous_distance = marker->distance;
+    }
+    barrier_runtime.clear();
+    assert(!barrier_runtime.bound() && barrier_runtime.count() == 0u);
 
     {
         std::ofstream route(root / "route_bad.nfr", std::ios::binary);

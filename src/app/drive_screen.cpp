@@ -614,6 +614,13 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
             race_route.clear();
         }
     }
+    event_barrier_runtime_.clear();
+    const drive::EventBarrierDescriptor* initial_barriers =
+        current_event_barriers();
+    if (race_route.loaded() && initial_barriers != nullptr &&
+        !event_barrier_runtime_.bind(*initial_barriers, race_route)) {
+        platform::log("[nfsmw-drive] event barrier markers invalid; ignored\n");
+    }
     const world::TileUpdateResult streamed = world_scene.update(center, true);
     if (!streamed.success) {
         platform::log("[nfsmw-drive] initial stream failed at tile %d,%d\n",
@@ -744,6 +751,7 @@ void DriveScreen::close() {
     opponent_vehicle_model.clear();
     std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
+    event_barrier_runtime_.clear();
     event_catalog.clear();
     event_barrier_catalog.clear();
     career_runtime.reset();
@@ -829,6 +837,14 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
             telemetry_.event_barrier_active_count +=
                 active_barriers->active[index] != 0u ? 1u : 0u;
         }
+    }
+    telemetry_.event_barrier_markers = event_barrier_runtime_.count();
+    telemetry_.event_barrier_positions_provisional =
+        event_barrier_runtime_.provisional();
+    if (event_barrier_runtime_.bound()) {
+        telemetry_.event_barrier_count = event_barrier_runtime_.count();
+        telemetry_.event_barrier_active_count =
+            event_barrier_runtime_.active_count();
     }
     const drive::CareerState& career = career_runtime.state();
     telemetry_.career_event = career.current_event;
@@ -932,6 +948,13 @@ bool DriveScreen::complete_event(bool player_won) {
         return false;
     }
     const bool completed = career_runtime.complete_event(player_won);
+    event_barrier_runtime_.clear();
+    const drive::EventBarrierDescriptor* next_barriers =
+        current_event_barriers();
+    if (next_barriers != nullptr &&
+        !event_barrier_runtime_.bind(*next_barriers, race_route)) {
+        platform::log("[nfsmw-drive] next event barrier markers invalid; ignored\n");
+    }
     const drive::CareerState& career = career_runtime.state();
     telemetry_.career_event = career.current_event;
     telemetry_.career_completed_mask = career.completed_mask;
@@ -1016,6 +1039,9 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     stats.drawn_triangles += player_drawn;
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
+    const std::size_t event_barriers_drawn = render_event_barriers(
+        target, camera, backend);
+    stats.drawn_triangles += event_barriers_drawn;
     const std::size_t rival_drawn = render_rival(target, camera, backend);
     stats.drawn_triangles += rival_drawn;
     const std::size_t police_drawn = render_police(target, camera, backend);
@@ -1060,6 +1086,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
     telemetry_.player_drawn_triangles = player_drawn;
     telemetry_.traffic_drawn_triangles = traffic_drawn;
+    telemetry_.event_barrier_drawn_triangles = event_barriers_drawn;
     telemetry_.rival_drawn_triangles = rival_drawn;
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
@@ -1331,6 +1358,92 @@ std::size_t DriveScreen::render_player_vehicle(
             ? backend.submit(backend.context, primitive)
             : render::rasterize_triangle(target, primitive.vertices,
                                          primitive.color, primitive.texture);
+        if (touched) {
+            ++drawn;
+        }
+    }
+    return drawn;
+}
+
+std::size_t DriveScreen::render_event_barriers(
+    render::RasterTarget target, const render::WorldCamera& camera,
+    render::RenderBackend backend) {
+    if (!event_barrier_runtime_.bound()) {
+        return 0;
+    }
+    // Roadblock markers are deliberately tiny and bounded. They make the
+    // recovered event references visible while the original world-instance
+    // converter is still being implemented, and can be replaced without
+    // changing the event catalog or route readers.
+    render::RenderPrimitive batch[drive::kEventBarrierCapacity * 2u]{};
+    std::size_t batch_count = 0;
+    for (std::size_t index = 0;
+         index < event_barrier_runtime_.count() &&
+         batch_count + 1u < drive::kEventBarrierCapacity * 2u; ++index) {
+        const drive::EventBarrierMarker* marker =
+            event_barrier_runtime_.marker(index);
+        if (marker == nullptr || !marker->active) {
+            continue;
+        }
+        const float forward_x = std::sin(marker->yaw);
+        const float forward_y = std::cos(marker->yaw);
+        const float side_x = forward_y;
+        const float side_y = -forward_x;
+        constexpr float half_width = 2.4f;
+        constexpr float bottom_offset = 0.05f;
+        constexpr float height = 0.85f;
+        const float cx = marker->position.x;
+        const float cy = marker->position.y;
+        const float bottom = marker->position.z + bottom_offset;
+        const float top = bottom + height;
+        const float world[4][3] = {
+            {cx - side_x * half_width, cy - side_y * half_width, bottom},
+            {cx + side_x * half_width, cy + side_y * half_width, bottom},
+            {cx + side_x * half_width, cy + side_y * half_width, top},
+            {cx - side_x * half_width, cy - side_y * half_width, top},
+        };
+        render::ScreenVertex projected[4]{};
+        bool visible = true;
+        for (unsigned vertex = 0; vertex < 4u; ++vertex) {
+            visible = visible && project_world_point(
+                camera, world[vertex], projected[vertex]);
+        }
+        if (!visible) {
+            continue;
+        }
+        const std::uint32_t color = (index & 1u) == 0u
+            ? 0xffd5272fu : 0xfff2d34fu;
+        const render::ScreenVertex triangles[2][3] = {
+            {projected[0], projected[1], projected[2]},
+            {projected[0], projected[2], projected[3]},
+        };
+        for (const auto& vertices : triangles) {
+            render::RenderPrimitive& primitive = batch[batch_count++];
+            primitive.vertices[0] = vertices[0];
+            primitive.vertices[1] = vertices[1];
+            primitive.vertices[2] = vertices[2];
+            primitive.color = color;
+            primitive.material = 0x9300u;
+            primitive.pass = render::RenderPass::Opaque;
+            primitive.depth = (vertices[0].depth + vertices[1].depth +
+                               vertices[2].depth) / 3.0f;
+        }
+    }
+    if (batch_count == 0u) {
+        return 0;
+    }
+    if (backend.submit_batch != nullptr) {
+        const std::size_t submitted = backend.submit_batch(
+            backend.context, batch, batch_count);
+        return submitted > batch_count ? batch_count : submitted;
+    }
+    std::size_t drawn = 0;
+    for (std::size_t index = 0; index < batch_count; ++index) {
+        const render::RenderPrimitive& primitive = batch[index];
+        const bool touched = backend.submit != nullptr
+            ? backend.submit(backend.context, primitive)
+            : render::rasterize_triangle(target, primitive.vertices,
+                                         primitive.color);
         if (touched) {
             ++drawn;
         }

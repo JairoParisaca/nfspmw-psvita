@@ -10,7 +10,7 @@ salidas desechables bajo `NFSMW_PORT_WORK_ROOT`.
 | --- | --- | --- |
 | `first_race.c`: rival con recuperación y proyección sobre la ruta | Integrado con estado fijo, reversa limitada, cesión al jugador y proyección orientada después de cada paso | `drive/race_opponent_runtime`, `drive/race_route::project` |
 | `prepare_opponent.py`, `prepare_bull.py`, `prepare_ronnie.py` | Generalizado a un conversor NFCT/NFAW sin Pillow para Mustang, Supra y SLR; selección por oponente y fallback procedural | `tools/original_traffic_pack.py`, `DriveScreen` |
-| `prepare_event_barriers.py`: referencias `BARRIER_SPLINE_*` sin mapeo espacial | Conserva hasta 32 IDs y sus flags por evento en un sidecar NFB1, con lector acotado y telemetría | `tools/original_event_catalog.py`, `drive/event_barrier_catalog` |
+| `prepare_event_barriers.py`: referencias `BARRIER_SPLINE_*` sin mapeo espacial | Conserva hasta 32 IDs y sus flags por evento en un sidecar NFB1, los convierte en marcadores de ruta reproducibles y expone su estado provisional al render; el mapeo a instancias originales aún queda separado | `tools/original_event_catalog.py`, `drive/event_barrier_catalog`, `drive/event_barrier_runtime`, `DriveScreen` |
 | tráfico y modelos con NFAW | Integrado para dos modelos de tráfico y los rivales; pivotes y ruedas permanecen en memoria fija | `drive/traffic_vehicle`, `DriveScreen` |
 | policía procedural y persecución | Persecución con heat, contacto, escape y bust; el modelo policial original queda como siguiente conversor | `drive/pursuit_runtime`, `render_police` |
 | streaming y colisión de cámara | Streaming residente, consulta de suelo compartida y cámara que acorta el segmento ante paredes | `world/world_runtime`, `DriveScreen` |
