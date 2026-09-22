@@ -794,6 +794,8 @@ void test_traffic_vehicle_pack() {
         values[2] = 0.36f;
         values[12] = 0.3022f;
         metadata.write(reinterpret_cast<const char*>(values), sizeof(values));
+        const std::uint8_t part = 0;
+        metadata.write(reinterpret_cast<const char*>(&part), sizeof(part));
     }
     std::vector<std::uint32_t> atlas(512u * 512u, 0xff405060u);
     {

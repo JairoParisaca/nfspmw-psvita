@@ -230,6 +230,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
         slots[key] = (x, y)
 
     triangles = []
+    parts = []
     wheel_y = [point[1] for tri in wheel["triangles"] for point in tri]
     wheel_y_sum = min(wheel_y) + max(wheel_y)
     def add(item, part=0, offset=(0.0, 0.0, 0.0), mirror=False):
@@ -258,6 +259,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
                                (atlas_y + max(0.0, min(1.0, v)) * 123.0 + .5)
                                / atlas_size))
             triangles.append((*packed, *mapped, 0xFFFFFFFF))
+            parts.append(part)
 
     for item in selected:
         add(item)
@@ -282,7 +284,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     with (output / "car.nfa").open("wb") as file:
         file.write(struct.pack("<4sII15f", b"NFAW", 1, len(triangles),
                                *pivots, radius, 0.0, 0.0))
-        file.write(bytes([0] * len(triangles)))
+        file.write(bytes(parts))
     (output / "car.rgba").write_bytes(atlas)
     report = {"schema": "nfsmw-traffic-model/v1", "source": model,
               "lod": lod, "triangles": len(triangles), "materials": len(used),

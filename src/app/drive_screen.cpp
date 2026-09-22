@@ -45,16 +45,22 @@ alignas(64) drive::TrafficVehicleTriangle traffic_vehicle_triangles[
     kTrafficVehicleModelCapacity][kTrafficVehicleTriangleCapacity];
 alignas(64) std::uint32_t traffic_vehicle_atlases[
     kTrafficVehicleModelCapacity][kTrafficVehicleAtlasPixels];
+alignas(16) std::uint8_t traffic_vehicle_parts[
+    kTrafficVehicleModelCapacity][kTrafficVehicleTriangleCapacity];
 alignas(16) drive::TrafficVehiclePack traffic_vehicle_models[
     kTrafficVehicleModelCapacity] = {
         drive::TrafficVehiclePack(traffic_vehicle_triangles[0],
                                   kTrafficVehicleTriangleCapacity,
                                   traffic_vehicle_atlases[0],
-                                  kTrafficVehicleAtlasPixels),
+                                  kTrafficVehicleAtlasPixels,
+                                  traffic_vehicle_parts[0],
+                                  kTrafficVehicleTriangleCapacity),
         drive::TrafficVehiclePack(traffic_vehicle_triangles[1],
                                   kTrafficVehicleTriangleCapacity,
                                   traffic_vehicle_atlases[1],
-                                  kTrafficVehicleAtlasPixels),
+                                  kTrafficVehicleAtlasPixels,
+                                  traffic_vehicle_parts[1],
+                                  kTrafficVehicleTriangleCapacity),
     };
 alignas(16) drive::Point3 race_points[kRacePointCapacity];
 alignas(16) float race_lengths[kRacePointCapacity];
@@ -480,10 +486,12 @@ void DriveScreen::close() {
     std::memset(texture_root_, 0, sizeof(texture_root_));
     std::memset(traffic_path_, 0, sizeof(traffic_path_));
     std::memset(race_path_, 0, sizeof(race_path_));
+    std::memset(traffic_wheel_angles_, 0, sizeof(traffic_wheel_angles_));
     traffic_graph.clear();
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
     }
+    std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
     telemetry_ = {};
 }
@@ -496,6 +504,24 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     const drive::DriveFrameResult result = drive_scene.update(
         input, dt, current_tile(), false);
     telemetry_.simulation = result;
+    if (std::isfinite(dt) && dt > 0.0f) {
+        for (unsigned index = 0; index < kTrafficAgentCapacity; ++index) {
+            const drive::TrafficAgent* agent = traffic_simulation.agent(index);
+            if (agent == nullptr) {
+                traffic_wheel_angles_[index] = 0.0f;
+                continue;
+            }
+            const drive::TrafficVehiclePack& model = traffic_vehicle_models[
+                agent->model % kTrafficVehicleModelCapacity];
+            const float radius = model.metadata().wheel_radius;
+            if (model.loaded() && radius > 0.001f) {
+                traffic_wheel_angles_[index] = std::fmod(
+                    traffic_wheel_angles_[index] +
+                        agent->vehicle.speed * dt / radius,
+                    6.28318530717958647692f);
+            }
+        }
+    }
     if (race_route.loaded()) {
         const drive::RaceRuntimeState* race =
             drive_scene.runtime().race_state();
@@ -685,10 +711,25 @@ std::size_t DriveScreen::render_traffic(
                 primitive.pass = render::RenderPass::Opaque;
                 bool visible = true;
                 float depth = 0.0f;
+                const unsigned part = model.part(triangle_index);
+                const float* pivot = part >= 1u && part <= 4u
+                    ? model.metadata().wheel_pivots + (part - 1u) * 3u
+                    : nullptr;
+                const float wheel_angle = traffic_wheel_angles_[index];
+                const float wheel_cos = std::cos(wheel_angle);
+                const float wheel_sin = std::sin(wheel_angle);
                 for (unsigned vertex = 0; vertex < 3; ++vertex) {
-                    const float local_x = triangle.position[vertex * 3u];
-                    const float local_y = triangle.position[vertex * 3u + 1u];
-                    const float local_z = triangle.position[vertex * 3u + 2u];
+                    float local_x = triangle.position[vertex * 3u];
+                    float local_y = triangle.position[vertex * 3u + 1u];
+                    float local_z = triangle.position[vertex * 3u + 2u];
+                    if (pivot != nullptr) {
+                        const float relative_y = local_y - pivot[1];
+                        const float relative_z = local_z - pivot[2];
+                        local_y = pivot[1] + relative_y * wheel_cos -
+                            relative_z * wheel_sin;
+                        local_z = pivot[2] + relative_y * wheel_sin +
+                            relative_z * wheel_cos;
+                    }
                     float world[3] = {
                         agent->vehicle.position.x + forward_x * local_x +
                             side_x * local_y,

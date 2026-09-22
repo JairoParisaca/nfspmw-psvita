@@ -28,7 +28,9 @@ public:
     TrafficVehiclePack(TrafficVehicleTriangle* triangles,
                        std::size_t triangle_capacity,
                        std::uint32_t* atlas_pixels,
-                       std::size_t atlas_pixel_capacity);
+                       std::size_t atlas_pixel_capacity,
+                       std::uint8_t* parts = nullptr,
+                       std::size_t part_capacity = 0);
 
     TrafficVehiclePack(const TrafficVehiclePack&) = delete;
     TrafficVehiclePack& operator=(const TrafficVehiclePack&) = delete;
@@ -44,6 +46,9 @@ public:
     const std::uint32_t* atlas_pixels() const { return atlas_pixels_; }
     unsigned atlas_width() const { return atlas_width_; }
     unsigned atlas_height() const { return atlas_height_; }
+    unsigned part(std::size_t index) const {
+        return parts_ != nullptr && index < part_count_ ? parts_[index] : 0u;
+    }
     const TrafficVehicleMetadata& metadata() const { return metadata_; }
 
 private:
@@ -51,6 +56,9 @@ private:
     std::size_t triangle_capacity_ = 0;
     std::uint32_t* atlas_pixels_ = nullptr;
     std::size_t atlas_pixel_capacity_ = 0;
+    std::uint8_t* parts_ = nullptr;
+    std::size_t part_capacity_ = 0;
+    std::size_t part_count_ = 0;
     std::size_t triangle_count_ = 0;
     unsigned atlas_width_ = 0;
     unsigned atlas_height_ = 0;

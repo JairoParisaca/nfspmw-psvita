@@ -88,6 +88,7 @@ private:
     char texture_root_[256]{};
     char traffic_path_[256]{};
     char race_path_[256]{};
+    float traffic_wheel_angles_[32]{};
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };

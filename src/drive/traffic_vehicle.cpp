@@ -72,9 +72,11 @@ float read_f32(const std::uint8_t* bytes) {
 
 TrafficVehiclePack::TrafficVehiclePack(
     TrafficVehicleTriangle* triangles, std::size_t triangle_capacity,
-    std::uint32_t* atlas_pixels, std::size_t atlas_pixel_capacity)
+    std::uint32_t* atlas_pixels, std::size_t atlas_pixel_capacity,
+    std::uint8_t* parts, std::size_t part_capacity)
     : triangles_(triangles), triangle_capacity_(triangle_capacity),
-      atlas_pixels_(atlas_pixels), atlas_pixel_capacity_(atlas_pixel_capacity) {}
+      atlas_pixels_(atlas_pixels), atlas_pixel_capacity_(atlas_pixel_capacity),
+      parts_(parts), part_capacity_(part_capacity) {}
 
 void TrafficVehiclePack::clear() {
     loaded_ = false;
@@ -82,6 +84,7 @@ void TrafficVehiclePack::clear() {
     atlas_width_ = 0;
     atlas_height_ = 0;
     metadata_ = {};
+    part_count_ = 0;
 }
 
 bool TrafficVehiclePack::load(const char* model_directory) {
@@ -174,6 +177,16 @@ bool TrafficVehiclePack::load(const char* model_directory) {
             clear();
             return false;
         }
+        const std::size_t flags_offset =
+            kMetadataHeader + kMetadataFloats * sizeof(float);
+        if (metadata_size != flags_offset + count) {
+            clear();
+            return false;
+        }
+        if (parts_ != nullptr && part_capacity_ < count) {
+            clear();
+            return false;
+        }
         for (unsigned index = 0; index < 12u; ++index) {
             metadata_.wheel_pivots[index] = read_f32(
                 metadata_bytes + kMetadataHeader + index * sizeof(float));
@@ -191,6 +204,17 @@ bool TrafficVehiclePack::load(const char* model_directory) {
             clear();
             return false;
         }
+        for (std::size_t index = 0; index < count; ++index) {
+            const std::uint8_t part = metadata_bytes[flags_offset + index];
+            if (part > 5u) {
+                clear();
+                return false;
+            }
+            if (parts_ != nullptr) {
+                parts_[index] = part;
+            }
+        }
+        part_count_ = parts_ != nullptr ? count : 0;
     }
     triangle_count_ = count;
     atlas_width_ = kAtlasWidth;
