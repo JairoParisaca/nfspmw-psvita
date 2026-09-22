@@ -451,6 +451,7 @@ def resolve_instances(data: mmap.mmap, meshes: dict[int, Mesh]) -> tuple[list[In
     duplicates = 0
     seen_sections: set[int] = set()
     unresolved = 0
+    omitted_non_renderable = 0
     lod_fallbacks = 0
     raw_instances = 0
     for offset in find_scenery(data):
@@ -466,7 +467,11 @@ def resolve_instances(data: mmap.mmap, meshes: dict[int, Mesh]) -> tuple[list[In
             selected = next((candidate for candidate in item.lod_keys
                              if candidate in meshes), None)
             if selected is None:
-                unresolved += 1
+                upper_name = item.name.upper()
+                if upper_name.startswith(("SOUND_", "ANM_", "SHADOW")):
+                    omitted_non_renderable += 1
+                else:
+                    unresolved += 1
                 continue
             if selected != item.key:
                 lod_fallbacks += 1
@@ -474,7 +479,9 @@ def resolve_instances(data: mmap.mmap, meshes: dict[int, Mesh]) -> tuple[list[In
                 selected, item.lod_keys, item.name, item.position, item.rotation))
     return instances, {"sections": sections, "duplicates": duplicates,
                        "raw_instances": raw_instances,
-                       "unresolved": unresolved, "lod_fallbacks": lod_fallbacks}
+                       "unresolved": unresolved,
+                       "omitted_non_renderable": omitted_non_renderable,
+                       "lod_fallbacks": lod_fallbacks}
 
 
 def transform_vertex(data: mmap.mmap, stream: VertexStream, index: int,
@@ -676,6 +683,8 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             "invalid_vertices": 0,
             "oversized_triangles": 0,
             "unresolved_instances": unresolved,
+            "omitted_non_renderable_instances": scenery_report[
+                "omitted_non_renderable"],
             "templates": 0,
             "group_candidates": group_candidates,
             "standalone_groups": standalone_groups,

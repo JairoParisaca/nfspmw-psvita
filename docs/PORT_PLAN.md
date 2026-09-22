@@ -69,9 +69,10 @@ espaciales; `WorldRuntime` lo abre y rasteriza con la misma cola acotada.
 La ejecución completa sobre la instalación local generó 18.555 tiles y un pack
 geométrico de 329.097.160 bytes. Conserva 77.745 instancias deduplicadas,
 6.713.744 triángulos fuente y 636.082 triángulos de carretera para consultas
-de suelo. El escaneo adicional de grupos recuperó 19.794 mallas y dejó solo 38
-instancias sin plantilla; se registran en `world-export.json` en lugar de
-inventar geometría.
+de suelo. El escaneo adicional de grupos recuperó 19.794 mallas y dejó solo 3
+instancias renderizables sin plantilla; otras 35 referencias son sonidos,
+animaciones o sombras omitidas deliberadamente. Ambos contadores quedan en
+`world-export.json` en lugar de inventar geometría.
 
 También genera `world-materials.json` con los nombres, hashes originales e IDs
 compactos de textura de esas 19.794 mallas. El pack puede seguir usando

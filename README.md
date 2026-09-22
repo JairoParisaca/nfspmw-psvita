@@ -135,7 +135,9 @@ ejecución sin límite recorre toda la instalación.
 La ejecución completa sobre la instalación local produce 18.555 tiles, 77.745
 instancias deduplicadas y un pack geométrico de 329.097.160 bytes. El
 exportador descubre 19.794 mallas mediante 20.358 grupos válidos, conserva
-6.713.744 triángulos fuente y deja solo 38 instancias sin plantilla. La
+6.713.744 triángulos fuente y deja solo 3 instancias renderizables sin
+plantilla; otras 35 referencias son sonidos, animaciones o sombras que se
+omiten deliberadamente. La
 fragmentación por celdas se hace recortando los triángulos en sus límites, por
 lo que `TileStream` carga sectores acotados sin duplicar una cara completa en
 todas las celdas que atraviesa. `world-export.json` conserva el inventario, el
