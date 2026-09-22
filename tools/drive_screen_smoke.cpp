@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
     std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
                 "texture_bytes=%zu player_drawn=%zu traffic_drawn=%zu "
                 "rival_drawn=%zu rival_progress=%.2f rival_speed=%.2f "
-                "rival_recoveries=%u rival_status=%u "
+                "rival_lap=%u rival_recoveries=%u rival_status=%u "
                 "police_drawn=%zu police_units=%zu heat=%.1f "
                 "pursuit_status=%u mirror_agents=%zu race=%u "
                 "race_distance=%.2f gate=%zu\n",
@@ -115,7 +115,8 @@ int main(int argc, char** argv) {
                 telemetry.player_drawn_triangles,
                 telemetry.traffic_drawn_triangles,
                 telemetry.rival_drawn_triangles, telemetry.rival_progress,
-                telemetry.rival_speed, telemetry.rival_recoveries,
+                telemetry.rival_speed, telemetry.rival_lap,
+                telemetry.rival_recoveries,
                 static_cast<unsigned>(telemetry.rival_status),
                 telemetry.police_drawn_triangles, telemetry.pursuit_units,
                 telemetry.pursuit_heat,

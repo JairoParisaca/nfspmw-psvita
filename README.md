@@ -89,9 +89,12 @@ los demás `Opponents` del evento en una formación fija de hasta ocho vehículo
 con separación lateral y distancia limitada. Su progreso, velocidad, número de
 recuperaciones y cantidad de rivales quedan visibles en la telemetría del
 smoke. Cuando existe el sidecar `WORLD/events.nfp`, cada rival recibe su
-`PresetRide` y el primero recibe además `DifficultyLevel`, `SkillLevel` y
-`CatchUpDerivative` verificados en el `gameplay.bin` original; si falta,
-conserva la configuración portable base.
+`PresetRide` y su `SkillLevel`, `MinimumAIPerformance` y parámetros de
+catch-up verificados en el `gameplay.bin` original. NFP1/v3 conserva ese
+ajuste por rival y mantiene compatibilidad con sidecars v1/v2; si falta,
+la parrilla usa la configuración portable base. `NumLaps` también se conserva
+en NFE1 (de una a ocho vueltas), y el controlador repite la ruta cerrada sin
+reservar memoria adicional.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
@@ -745,9 +748,9 @@ El resultado `events.nfe` valida los seis identificadores encontrados en
 `GLOBAL/gameplay.bin`. El conversor lee las exportaciones VPAK acotadas de la
 clase `gameplay`; `events.nfp` serializa hasta ocho `PresetRide` por evento y
 los perfiles verificables (`DifficultyLevel`, `SkillLevel`,
-`MinimumAIPerformance` y los parámetros de catch-up) sin copiar el vault. El
-runtime usa el primero para la carrera actual y deja la lista disponible para
-el selector de parrilla futuro. El informe `events.json` conserva
+`MinimumAIPerformance` y los parámetros de catch-up) de cada oponente sin
+copiar el vault. El runtime aplica ese ajuste individual en la parrilla y
+mantiene compatibilidad con sidecars NFP1/v1 y v2. El informe `events.json` conserva
 además el offset y el perfil de texto cercano que se pudo verificar, y esos
 metadatos alimentan la semilla estable de la selección de ruta. Si se
 proporciona el NFTR, el mismo comando genera `EVENTS/<id>.nfr` para cada evento;
@@ -756,7 +759,7 @@ el runtime mantiene la progresión y genera además `events.nfb` con referencias
 referencias en posiciones de ruta reproducibles y el renderer dibuja las
 barreras activas con telemetría explícita. La posición se marca como
 provisional hasta sustituirla por el conversor de instancias del mundo
-original; los perfiles adicionales de oponentes quedan como extensión futura.
+original.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

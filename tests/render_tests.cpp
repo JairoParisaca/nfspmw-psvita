@@ -993,6 +993,16 @@ void test_race_opponent_runtime() {
     assert(std::isfinite(opponent.state().vehicle.position.x) &&
            std::isfinite(opponent.state().vehicle.position.y));
 
+    nfsmw::drive::RaceOpponentConfig lapped_config = config;
+    lapped_config.laps = 2u;
+    nfsmw::drive::RaceOpponentRuntime lapped({}, lapped_config);
+    assert(lapped.start(route));
+    for (unsigned frame = 0; frame < 150; ++frame) {
+        lapped.update(player, 0.0f, 0.1f, flat_ground);
+    }
+    assert(lapped.state().lap >= 1u ||
+           lapped.state().status == nfsmw::drive::RaceOpponentStatus::Finished);
+
     nfsmw::drive::VehicleTuning stalled_tuning{};
     stalled_tuning.engine_acceleration = 0.0f;
     nfsmw::drive::RaceOpponentConfig recovery_config = config;
@@ -1276,6 +1286,72 @@ void test_event_catalog_and_career() {
     assert(v2_profile != nullptr && v2_profile->profile_valid);
     assert(v2_profile->opponent_preset_count == 2u);
     assert(std::strcmp(v2_profile->opponent_presets[1], "MUSTANGGT") == 0);
+    assert(v2_profile->opponent_profile_count == 2u);
+
+    // NFP1 v3 preserves each authored opponent's source tuning instead of
+    // forcing every grid slot to use the primary rival's values.
+    {
+        std::ofstream output(root / "events.nfp", std::ios::binary |
+                             std::ios::trunc);
+        output.write("NFP1", 4);
+        write_binary(output, static_cast<std::uint32_t>(3));
+        write_binary(output, static_cast<std::uint32_t>(1));
+        char id[16]{};
+        std::strncpy(id, "16.1.0", sizeof(id) - 1u);
+        output.write(id, sizeof(id));
+        write_binary(output, static_cast<std::uint32_t>(2));
+        char profile_preset[24]{};
+        std::strncpy(profile_preset, "RAZORMUSTANG",
+                     sizeof(profile_preset) - 1u);
+        output.write(profile_preset, sizeof(profile_preset));
+        write_binary(output, static_cast<std::int32_t>(20));
+        write_binary(output, 0.25f);
+        write_binary(output, 0.005f);
+        write_binary(output, 0.10f);
+        std::memset(profile_preset, 0, sizeof(profile_preset));
+        std::strncpy(profile_preset, "MUSTANGGT",
+                     sizeof(profile_preset) - 1u);
+        output.write(profile_preset, sizeof(profile_preset));
+        write_binary(output, static_cast<std::int32_t>(80));
+        write_binary(output, 0.75f);
+        write_binary(output, 0.012f);
+        write_binary(output, 0.30f);
+        std::memset(profile_preset, 0, sizeof(profile_preset));
+        for (unsigned index = 2; index <
+             nfsmw::drive::kOpponentPresetCapacity; ++index) {
+            output.write(profile_preset, sizeof(profile_preset));
+            write_binary(output, static_cast<std::int32_t>(-1));
+            write_binary(output, 0.0f);
+            write_binary(output, 0.0f);
+            write_binary(output, 0.0f);
+        }
+        write_binary(output, static_cast<std::int32_t>(75));
+        write_binary(output, static_cast<std::int32_t>(20));
+        write_binary(output, 0.0f);
+        write_binary(output, 0.005f);
+        write_binary(output, 0.0f);
+        write_binary(output, 0.0f);
+        write_binary(output, 60.0f);
+        write_binary(output, static_cast<std::uint32_t>(2));
+    }
+    nfsmw::drive::EventDescriptor v3_descriptors[4]{};
+    nfsmw::drive::EventCatalog v3_catalog(v3_descriptors, 4);
+    assert(v3_catalog.load(path.string().c_str()));
+    const nfsmw::drive::EventDescriptor* v3_profile =
+        v3_catalog.find("16.1.0");
+    assert(v3_profile != nullptr && v3_profile->profile_valid);
+    assert(v3_profile->opponent_profile_count == 2u);
+    assert(std::strcmp(v3_profile->opponent_profiles[1].preset,
+                       "MUSTANGGT") == 0);
+    assert(v3_profile->opponent_profiles[1].skill_level == 80);
+    assert(std::fabs(v3_profile->opponent_profiles[1].min_ai_performance -
+                     0.75f) < 0.0001f);
+    const nfsmw::drive::RaceOpponentConfig source_config =
+        nfsmw::drive::opponent_config_for_profile(v3_profile, 1u);
+    assert(source_config.steering_gain >
+           nfsmw::drive::opponent_config_for_profile(v3_profile, 0u)
+               .steering_gain);
+    assert(source_config.source_catchup_integral > 0.2f);
 
     const char* external_path = std::getenv("NFSMW_EVENT_CATALOG_PATH");
     if (external_path != nullptr && external_path[0] != '\0') {
@@ -1285,6 +1361,13 @@ void test_event_catalog_and_career() {
         assert(external_catalog.load(external_path));
         assert(external_catalog.count() == 6u);
         assert(external_catalog.find("16.2.1") != nullptr);
+        const nfsmw::drive::EventDescriptor* multi_event =
+            external_catalog.find("16.1.1");
+        assert(multi_event != nullptr &&
+               multi_event->opponent_profile_count >= 3u);
+        assert(multi_event->laps == 2u);
+        assert(std::strcmp(multi_event->opponent_profiles[0].preset,
+                           "OPM_MUSTANG_BOSS") == 0);
     }
     const char* external_route_path = std::getenv("NFSMW_EVENT_ROUTE_PATH");
     if (external_route_path != nullptr && external_route_path[0] != '\0') {

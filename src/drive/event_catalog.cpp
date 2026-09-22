@@ -11,6 +11,8 @@ constexpr unsigned kHeaderBytes = 12;
 constexpr unsigned kRecordBytes = 120;
 constexpr unsigned kProfileRecordV1Bytes = 72;
 constexpr unsigned kProfileRecordV2Bytes = 244;
+constexpr unsigned kProfileRecordV3Bytes = 372;
+constexpr unsigned kOpponentProfileV3Bytes = 40;
 
 bool finite(float value) { return std::isfinite(value); }
 
@@ -108,14 +110,15 @@ bool EventCatalog::load_profiles(const char* event_path) {
     bool ok = read_exact(file, header, sizeof(header)) &&
         std::memcmp(header, "NFP1", 4) == 0;
     const std::uint32_t version = read_value<std::uint32_t>(header + 4);
-    ok = ok && (version == 1u || version == 2u);
+    ok = ok && (version == 1u || version == 2u || version == 3u);
     const std::uint32_t count = read_value<std::uint32_t>(header + 8);
     if (ok && (count == 0u || count > count_ || count > 32u)) {
         ok = false;
     }
-    const unsigned record_bytes = version == 2u
-        ? kProfileRecordV2Bytes : kProfileRecordV1Bytes;
-    unsigned char record[kProfileRecordV2Bytes]{};
+    const unsigned record_bytes = version == 3u
+        ? kProfileRecordV3Bytes : version == 2u
+            ? kProfileRecordV2Bytes : kProfileRecordV1Bytes;
+    unsigned char record[kProfileRecordV3Bytes]{};
     for (std::uint32_t index = 0; ok && index < count; ++index) {
         std::memset(record, 0, sizeof(record));
         ok = read_exact(file, record, record_bytes);
@@ -135,20 +138,28 @@ bool EventCatalog::load_profiles(const char* event_path) {
                 ok = false;
                 break;
             }
-            if (preset_count != 0u) {
+            if (version == 2u && preset_count != 0u) {
                 std::memcpy(preset, record + 20, sizeof(preset));
             }
         }
-        const unsigned difficulty_offset = version == 2u ? 212u : 40u;
+        const unsigned difficulty_offset = version == 3u ? 340u :
+            version == 2u ? 212u : 40u;
         const std::int32_t difficulty =
             read_value<std::int32_t>(record + difficulty_offset);
-        const unsigned skill_offset = version == 2u ? 216u : 44u;
-        const unsigned minimum_ai_offset = version == 2u ? 220u : 48u;
-        const unsigned derivative_offset = version == 2u ? 224u : 52u;
-        const unsigned integral_offset = version == 2u ? 228u : 56u;
-        const unsigned rival_best_offset = version == 2u ? 232u : 60u;
-        const unsigned initial_speed_offset = version == 2u ? 236u : 64u;
-        const unsigned flags_offset = version == 2u ? 240u : 68u;
+        const unsigned skill_offset = version == 3u ? 344u :
+            version == 2u ? 216u : 44u;
+        const unsigned minimum_ai_offset = version == 3u ? 348u :
+            version == 2u ? 220u : 48u;
+        const unsigned derivative_offset = version == 3u ? 352u :
+            version == 2u ? 224u : 52u;
+        const unsigned integral_offset = version == 3u ? 356u :
+            version == 2u ? 228u : 56u;
+        const unsigned rival_best_offset = version == 3u ? 360u :
+            version == 2u ? 232u : 60u;
+        const unsigned initial_speed_offset = version == 3u ? 364u :
+            version == 2u ? 236u : 64u;
+        const unsigned flags_offset = version == 3u ? 368u :
+            version == 2u ? 240u : 68u;
         const std::int32_t skill =
             read_value<std::int32_t>(record + skill_offset);
         const float minimum_ai =
@@ -164,7 +175,8 @@ bool EventCatalog::load_profiles(const char* event_path) {
         const std::uint32_t flags =
             read_value<std::uint32_t>(record + flags_offset);
         if (!valid_text(id, sizeof(id), false) ||
-            (preset_count != 0u && !valid_text(preset, sizeof(preset), false)) ||
+            (version != 3u && preset_count != 0u &&
+             !valid_text(preset, sizeof(preset), false)) ||
             difficulty < -1 || difficulty > 1000 || skill < -1 ||
             skill > 1000 || !finite(minimum_ai) || minimum_ai < 0.0f ||
             minimum_ai > 1.0f || !finite(catchup_derivative) ||
@@ -181,7 +193,7 @@ bool EventCatalog::load_profiles(const char* event_path) {
             if (preset_count != 0u) {
                 std::memcpy(presets[0], preset, sizeof(presets[0]));
             }
-        } else {
+        } else if (version == 2u) {
             for (std::uint32_t preset_index = 0;
                  preset_index < preset_count; ++preset_index) {
                 const unsigned offset = 20u + preset_index * 24u;
@@ -195,6 +207,42 @@ bool EventCatalog::load_profiles(const char* event_path) {
             }
             if (!ok) {
                 break;
+            }
+        } else {
+            for (std::uint32_t profile_index = 0;
+                 profile_index < preset_count; ++profile_index) {
+                const unsigned offset = 20u + profile_index *
+                    kOpponentProfileV3Bytes;
+                std::memcpy(presets[profile_index], record + offset,
+                            sizeof(presets[profile_index]));
+                if (!valid_text(presets[profile_index],
+                                sizeof(presets[profile_index]), true)) {
+                    ok = false;
+                    break;
+                }
+                const std::int32_t profile_skill =
+                    read_value<std::int32_t>(record + offset + 24u);
+                const float profile_minimum_ai =
+                    read_value<float>(record + offset + 28u);
+                const float profile_derivative =
+                    read_value<float>(record + offset + 32u);
+                const float profile_integral =
+                    read_value<float>(record + offset + 36u);
+                if (profile_skill < -1 || profile_skill > 1000 ||
+                    !finite(profile_minimum_ai) || profile_minimum_ai < 0.0f ||
+                    profile_minimum_ai > 1.0f || !finite(profile_derivative) ||
+                    std::fabs(profile_derivative) > 100.0f ||
+                    !finite(profile_integral) ||
+                    std::fabs(profile_integral) > 100.0f) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) {
+                break;
+            }
+            if (preset_count != 0u) {
+                std::memcpy(preset, presets[0], sizeof(preset));
             }
         }
         EventDescriptor* target = nullptr;
@@ -213,6 +261,33 @@ bool EventCatalog::load_profiles(const char* event_path) {
         target->opponent_preset_count = static_cast<std::uint8_t>(preset_count);
         std::memcpy(target->opponent_presets, presets,
                     sizeof(target->opponent_presets));
+        target->opponent_profile_count = static_cast<std::uint8_t>(preset_count);
+        std::memset(target->opponent_profiles, 0,
+                    sizeof(target->opponent_profiles));
+        for (std::uint32_t profile_index = 0;
+             profile_index < preset_count; ++profile_index) {
+            OpponentSourceProfile& profile =
+                target->opponent_profiles[profile_index];
+            std::memcpy(profile.preset, presets[profile_index],
+                        sizeof(profile.preset));
+            if (version == 3u) {
+                const unsigned offset = 20u + profile_index *
+                    kOpponentProfileV3Bytes;
+                profile.skill_level = read_value<std::int32_t>(
+                    record + offset + 24u);
+                profile.min_ai_performance = read_value<float>(
+                    record + offset + 28u);
+                profile.catchup_derivative = read_value<float>(
+                    record + offset + 32u);
+                profile.catchup_integral = read_value<float>(
+                    record + offset + 36u);
+            } else if (profile_index == 0u || version == 2u) {
+                profile.skill_level = skill;
+                profile.min_ai_performance = minimum_ai;
+                profile.catchup_derivative = catchup_derivative;
+                profile.catchup_integral = catchup_integral;
+            }
+        }
         target->difficulty_level = difficulty;
         target->opponent_skill_level = skill;
         target->opponent_min_ai_performance = minimum_ai;
@@ -234,6 +309,9 @@ bool EventCatalog::load_profiles(const char* event_path) {
             events_[index].opponent_preset_count = 0;
             std::memset(events_[index].opponent_presets, 0,
                         sizeof(events_[index].opponent_presets));
+            events_[index].opponent_profile_count = 0;
+            std::memset(events_[index].opponent_profiles, 0,
+                        sizeof(events_[index].opponent_profiles));
             events_[index].difficulty_level = -1;
             events_[index].opponent_skill_level = -1;
             events_[index].opponent_min_ai_performance = 0.0f;

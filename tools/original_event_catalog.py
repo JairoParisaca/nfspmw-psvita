@@ -308,14 +308,28 @@ def source_metadata(data: bytes, event_id: str,
                     direct[name] = source[name]
             presets = []
             opponent_records = []
+            opponent_profiles = []
             for opponent_key in source.get("Opponents", []):
                 opponent = records.get(opponent_key, {})
                 opponent_records.append(opponent)
                 preset = opponent.get("PresetRide")
                 if preset and preset not in presets and len(presets) < 8:
                     presets.append(preset)
+                if len(opponent_profiles) < 8:
+                    opponent_profiles.append({
+                        "preset": preset or "",
+                        "skill_level": opponent.get("SkillLevel", -1),
+                        "min_ai_performance": opponent.get(
+                            "MinimumAIPerformance", 0.0),
+                        "catchup_derivative": opponent.get(
+                            "CatchUpDerivative", 0.0),
+                        "catchup_integral": opponent.get(
+                            "CatchUpIntegral", 0.0),
+                    })
             if presets:
                 direct["opponent_presets"] = presets
+            if opponent_profiles:
+                direct["opponent_profiles"] = opponent_profiles
             if opponent_records:
                 # The first opponent is the career rival for the six-event
                 # catalog. Preserve its source tuning separately from the
@@ -380,6 +394,14 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
     rows = [list(event) for event in EVENTS]
     for row in rows:
         source = metadata[row[0]]
+        # Carry the authored lap count into the portable NFE1 descriptor.
+        # Older records default to the one-lap value from EVENTS while the
+        # generated catalog remains bounded for the Vita runtime.
+        try:
+            authored_laps = int(source.get("NumLaps", row[4]))
+        except (TypeError, ValueError):
+            authored_laps = row[4]
+        row[4] = max(1, min(8, authored_laps))
         # Preserve the authored story flag and annotate which parts of the
         # original string table were verified. Runtime consumers can ignore
         # these bits; reports and future marker converters can use them.
@@ -452,18 +474,29 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
     # runtime can opt into exact source tuning when this file is present.
     profile_output = output.with_name("events.nfp")
     with profile_output.open("wb") as stream:
-        # Version 2 keeps the legacy scalar tuning and adds the bounded list
-        # of opponent presets. Runtime readers still accept NFP1 version 1.
-        stream.write(struct.pack("<4sII", b"NFP1", 2, len(rows)))
+        # Version 3 keeps the legacy scalar tuning and adds bounded per-rival
+        # source tuning. Runtime readers still accept NFP1 versions 1 and 2.
+        stream.write(struct.pack("<4sII", b"NFP1", 3, len(rows)))
         for event_id, *_ in rows:
             source = metadata[event_id]
             presets = source.get("opponent_presets", [])[:8]
+            profiles = source.get("opponent_profiles", [])[:8]
             stream.write(fixed(event_id, 16))
-            stream.write(struct.pack("<I", len(presets)))
-            for preset in presets:
-                stream.write(fixed(preset, 24))
-            for _ in range(8 - len(presets)):
-                stream.write(bytes(24))
+            stream.write(struct.pack("<I", len(profiles)))
+            for profile in profiles:
+                stream.write(fixed(profile.get("preset", ""), 24))
+                stream.write(struct.pack(
+                    "<i3f",
+                    int(profile.get("skill_level", -1)),
+                    float(profile.get("min_ai_performance", 0.0)),
+                    float(profile.get("catchup_derivative", 0.0)),
+                    float(profile.get("catchup_integral", 0.0)),
+                ))
+            for _ in range(8 - len(profiles)):
+                stream.write(bytes(40))
+            # Keep the v2-compatible event scalar block after the per-rival
+            # array. This lets the reader preserve event difficulty and start
+            # metadata while each grid entry receives its authored values.
             stream.write(struct.pack(
                 "<ii5fI",
                 int(source.get("DifficultyLevel", -1)),
@@ -482,8 +515,9 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
         "source": str(gameplay),
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "profile_sidecar": str(profile_output),
-        "profile_format": "NFP1/v2",
+        "profile_format": "NFP1/v3",
         "profile_preset_capacity": 8,
+        "profile_tuning_capacity": 8,
         "events": [
             {
                 "id": event_id,

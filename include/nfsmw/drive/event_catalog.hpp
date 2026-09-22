@@ -15,6 +15,16 @@ enum class EventKind : std::uint8_t {
 
 constexpr std::size_t kOpponentPresetCapacity = 8;
 
+// Source tuning for one authored rival. The fields are deliberately fixed
+// size so the catalog can be loaded on Vita without heap allocation.
+struct OpponentSourceProfile {
+    char preset[24]{};
+    std::int32_t skill_level = -1;
+    float min_ai_performance = 0.0f;
+    float catchup_derivative = 0.0f;
+    float catchup_integral = 0.0f;
+};
+
 struct EventDescriptor {
     char id[16]{};
     char opponent[24]{};
@@ -26,10 +36,13 @@ struct EventDescriptor {
     std::uint32_t unlock_mask = 0;
     float target_seconds = 0.0f;
     // Optional fields from the original gameplay VPAK. They live in the
-    // companion NFP1 sidecar so older NFE1 catalogs remain loadable.
+    // companion NFP1 sidecar so older NFE1 catalogs remain loadable; v3 adds
+    // bounded source tuning for every authored opponent.
     char opponent_preset[24]{};
     std::uint8_t opponent_preset_count = 0;
     char opponent_presets[kOpponentPresetCapacity][24]{};
+    std::uint8_t opponent_profile_count = 0;
+    OpponentSourceProfile opponent_profiles[kOpponentPresetCapacity]{};
     std::int32_t difficulty_level = -1;
     std::int32_t opponent_skill_level = -1;
     float opponent_min_ai_performance = 0.0f;

@@ -776,9 +776,10 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         platform::log("[nfsmw-drive] pursuit event=%s started=%u\n",
                       active_event->id, pursuit_started_ ? 1u : 0u);
     }
-    if (race_route.loaded() &&
-        (active_event == nullptr || active_event->kind !=
-            drive::EventKind::Pursuit)) {
+    if (race_route.loaded()) {
+        // Pursuit events can still carry authored Opponents. Keep the race
+        // grid independent from the police controller so both source systems
+        // can run when the event contains both references.
         rival_started_ = race_opponent_grid_runtime.start(
             race_route, active_event);
         platform::log("[nfsmw-drive] race rivals started=%u count=%u\n",
@@ -947,6 +948,7 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.pursuit_status = pursuit_runtime.state().status;
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
+    telemetry_.rival_lap = race_opponent_runtime.state().lap;
     telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
     telemetry_.rival_count = race_opponent_grid_runtime.count();
     telemetry_.rival_active_count = race_opponent_grid_runtime.active_count();
@@ -1244,6 +1246,7 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.rival_drawn_triangles = rival_drawn + rival_grid_drawn;
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
+    telemetry_.rival_lap = race_opponent_runtime.state().lap;
     telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
     telemetry_.rival_count = race_opponent_grid_runtime.count();
     telemetry_.rival_active_count = race_opponent_grid_runtime.active_count();

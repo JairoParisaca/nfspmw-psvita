@@ -59,6 +59,7 @@ struct DriveFrameTelemetry {
     std::size_t rival_active_count = 0;
     float rival_progress = 0.0f;
     float rival_speed = 0.0f;
+    unsigned rival_lap = 0;
     unsigned rival_recoveries = 0;
     bool rival_profile_loaded = false;
     std::int32_t rival_difficulty_level = -1;

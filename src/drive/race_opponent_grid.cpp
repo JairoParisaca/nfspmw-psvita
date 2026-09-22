@@ -29,15 +29,19 @@ bool RaceOpponentGridRuntime::start(const RaceRoute& route,
     count_ = std::min(requested, kRaceOpponentGridCapacity);
     RaceOpponentConfig base = opponent_config_for_event(event);
     for (std::size_t index = 0; index < count_; ++index) {
-        RaceOpponentConfig config = base;
-        // Keep the source rival strongest and place the other authored
-        // opponents behind it on neighbouring lanes. This is a deterministic
-        // formation until per-opponent tuning is decoded from the vault.
+        const bool has_authored_profile = event != nullptr &&
+            event->profile_valid && index < event->opponent_profile_count;
+        RaceOpponentConfig config = has_authored_profile
+            ? opponent_config_for_profile(event, index) : base;
+        // Place authored opponents behind the primary on neighbouring lanes.
+        // Their source speed and catch-up values remain independent; only the
+        // bounded formation offsets are synthesized because NFR1 has one
+        // route-level start marker.
         const float ordinal = static_cast<float>(index);
         config.start_distance_offset = -ordinal * 8.0f;
         config.start_lateral_offset = (ordinal -
             static_cast<float>(count_ - 1u) * 0.5f) * 3.0f;
-        if (index != 0u) {
+        if (!has_authored_profile && index != 0u) {
             const float scale = clamp(1.0f - ordinal * 0.025f,
                                       0.85f, 1.0f);
             config.max_speed *= scale;

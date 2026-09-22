@@ -184,10 +184,11 @@ presupuesto de memoria por tile separado para Vita3K.
   `GLOBAL/gameplay.bin`, registra el offset, perfil y modo de texto que rodean
   cada registro y decodifica, con límites, las exportaciones VPAK de la clase
   `gameplay`. Genera `events.nfe`/`events.json` y el sidecar `events.nfp` bajo
-  el directorio de trabajo. El sidecar conserva hasta ocho `PresetRide`,
-  dificultad, habilidad, rendimiento mínimo y parámetros de catch-up sin copiar
-  el vault; la carrera usa el primero como rival principal y la parrilla
-  consume la lista completa.
+  el directorio de trabajo. El sidecar NFP1/v3 conserva hasta ocho `PresetRide`,
+  dificultad, habilidad, rendimiento mínimo y parámetros de catch-up por rival
+  sin copiar el vault; los lectores v1/v2 se mantienen como fallback y la
+  parrilla aplica el ajuste correspondiente a cada controlador. También
+  propaga `NumLaps` a NFE1 y repite la ruta cerrada hasta ocho vueltas.
   `drive/event_catalog` valida los registros con límites fijos y carga el
   sidecar sólo cuando está presente; los catálogos NFE1 antiguos siguen siendo
   válidos. `drive/opponent_profile` convierte esos campos de origen en una

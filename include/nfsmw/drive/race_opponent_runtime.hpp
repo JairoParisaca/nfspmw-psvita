@@ -30,6 +30,7 @@ struct RaceOpponentConfig {
     // opponent start and lateral lane, keeping the single-rival API intact.
     float start_distance_offset = 0.0f;
     float start_lateral_offset = 0.0f;
+    unsigned laps = 1;
     unsigned max_curve_samples = 6;
 };
 
@@ -40,6 +41,7 @@ struct RaceOpponentState {
     float stuck_time = 0.0f;
     float reverse_time = 0.0f;
     float recovery_cooldown = 0.0f;
+    unsigned lap = 0;
     unsigned recoveries = 0;
     RaceOpponentStatus status = RaceOpponentStatus::Inactive;
 };

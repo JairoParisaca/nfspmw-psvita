@@ -107,11 +107,12 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   controlador. No modifica `RaceRuntime`, por lo que carrera, tráfico y
   persecución conservan sus presupuestos independientes.
 - `drive/race_opponent_grid` compone hasta ocho `RaceOpponentRuntime` sin
-  memoria dinámica. Lee la lista de presets del evento, conserva el primero
-  como rival principal y coloca los siguientes en carriles y distancias
-  acotadas. `DriveScreen` actualiza y dibuja cada estado con el mismo modelo y
-  presupuesto; la configuración individual puede crecer sin cambiar el lector
-  NFE1 ni el controlador de un rival.
+  memoria dinámica. Lee la lista de presets y los perfiles de tuning del
+  evento, conserva el primero como rival principal y coloca los siguientes en
+  carriles y distancias acotadas. Cada controlador repite de una a ocho
+  vueltas cerradas según `EventDescriptor::laps`. `DriveScreen` actualiza y
+  dibuja cada estado con el mismo modelo y presupuesto; NFP1/v3 puede
+  evolucionar sin cambiar el lector NFE1 ni el controlador de un rival.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
   desbloqueos y límites antes de exponer descriptores a la aplicación; las
@@ -121,10 +122,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   perfil/modo textual que rodean cada identificador verificado. La semilla de
   ruta usa esa procedencia para mantener eventos reproducibles sin acoplar el
   runtime al layout privado de `gameplay.bin`. Además valida exportaciones VPAK
-  acotadas y escribe `events.nfp` con hasta ocho perfiles `PresetRide`,
-  dificultad, habilidad y catch-up que puede consumir el runtime. El primer
-  preset alimenta la carrera actual y la lista completa queda disponible para
-  una futura parrilla multioponente. El sidecar `events.nfb`
+  acotadas y escribe `events.nfp` v3 con hasta ocho perfiles `PresetRide`,
+  dificultad, habilidad y catch-up por oponente que puede consumir el runtime.
+  Los catálogos v1/v2 siguen siendo válidos; la parrilla aplica el perfil
+  correspondiente a cada controlador sin cambiar NFE1; `NumLaps` se limita a
+  ocho vueltas al generar el descriptor. El sidecar `events.nfb`
   lleva hasta 32 referencias `BARRIER_SPLINE_*` por evento y
   `EventBarrierCatalog` las valida de forma opcional. `EventBarrierRuntime`
   las ordena y muestrea sobre la ruta con una posición provisional, de modo que

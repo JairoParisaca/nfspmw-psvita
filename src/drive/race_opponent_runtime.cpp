@@ -55,6 +55,8 @@ RaceOpponentConfig sanitize_config(RaceOpponentConfig config) {
     }
     config.start_lateral_offset = clamp_value(config.start_lateral_offset,
                                               -20.0f, 20.0f);
+    if (config.laps == 0u) config.laps = 1u;
+    if (config.laps > 8u) config.laps = 8u;
     if (config.max_curve_samples == 0u) config.max_curve_samples = 1u;
     return config;
 }
@@ -124,6 +126,7 @@ bool RaceOpponentRuntime::start(const RaceRoute& route) {
     state_.vehicle.gear = 1;
     state_.route_distance = start_distance;
     state_.target_speed = state_.vehicle.speed;
+    state_.lap = 0u;
     state_.status = RaceOpponentStatus::Running;
     anchor_ = position;
     return true;
@@ -292,9 +295,32 @@ void RaceOpponentRuntime::update(const VehicleState& player,
         ++state_.recoveries;
     }
     if (state_.route_distance >= total - 0.1f) {
-        state_.route_distance = total;
-        state_.vehicle.speed = 0.0f;
-        state_.status = RaceOpponentStatus::Finished;
+        if (state_.lap + 1u < config_.laps) {
+            // NFR1 stores one closed route. Start the next authored lap at
+            // its route marker while retaining the bounded vehicle speed.
+            ++state_.lap;
+            state_.route_distance = 0.0f;
+            Point3 restart_position{};
+            float restart_yaw = state_.vehicle.yaw;
+            if (sample(0.0f, restart_position, &restart_yaw)) {
+                const RaceRouteParameters& parameters = route_->parameters();
+                const float lateral = (std::isfinite(
+                    parameters.opponent_lateral)
+                    ? parameters.opponent_lateral : 0.0f) +
+                    config_.start_lateral_offset;
+                const float bounded_lateral = clamp(
+                    lateral, -20.0f, 20.0f);
+                restart_position.x += std::cos(restart_yaw) * bounded_lateral;
+                restart_position.y -= std::sin(restart_yaw) * bounded_lateral;
+                state_.vehicle.position = restart_position;
+                state_.vehicle.yaw = restart_yaw;
+                anchor_ = restart_position;
+            }
+        } else {
+            state_.route_distance = total;
+            state_.vehicle.speed = 0.0f;
+            state_.status = RaceOpponentStatus::Finished;
+        }
     }
 }
 
