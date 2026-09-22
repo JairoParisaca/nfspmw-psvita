@@ -21,6 +21,10 @@ struct DriveFrameTelemetry {
     std::size_t texture_hits = 0;
     std::size_t texture_misses = 0;
     std::size_t traffic_drawn_triangles = 0;
+    bool race_active = false;
+    float race_distance = 0.0f;
+    std::size_t race_gate = 0;
+    unsigned race_lap = 0;
 };
 
 // Vita-facing composition for the first playable drive screen. The class
@@ -41,7 +45,8 @@ public:
     // resolved through AssetStore; host probes and Vita3K development tools
     // can point at the disposable generated folders directly.
     bool open_at(const char* world_root, const char* texture_root = nullptr,
-                 const char* traffic_path = nullptr);
+                 const char* traffic_path = nullptr,
+                 const char* race_path = nullptr);
     void close();
     bool is_open() const { return open_; }
 
@@ -55,10 +60,12 @@ public:
     std::size_t texture_misses() const;
     bool traffic_loaded() const;
     std::size_t traffic_roads() const;
+    bool race_loaded() const;
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
     const char* texture_root() const { return texture_root_; }
     const char* traffic_path() const { return traffic_path_; }
+    const char* race_path() const { return race_path_; }
 
 private:
     bool resolve_world_roots();
@@ -78,6 +85,7 @@ private:
     char world_root_[256]{};
     char texture_root_[256]{};
     char traffic_path_[256]{};
+    char race_path_[256]{};
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };

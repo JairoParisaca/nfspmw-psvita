@@ -56,6 +56,9 @@ public:
 
     DriveMode mode() const { return mode_; }
     const VehicleState* player() const;
+    const RaceRuntimeState* race_state() const {
+        return race_ != nullptr ? &race_->state() : nullptr;
+    }
 
 private:
     VehicleState* mutable_player();

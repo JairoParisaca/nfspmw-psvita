@@ -27,6 +27,7 @@ $exportName = if ($Textured) {
 $exportRoot = Join-Path $workRoot ("original-export\$exportName")
 $textureRoot = Join-Path $workRoot ("original-export\world-textures-v4-compressed-$exportVariant")
 $trafficGraph = Join-Path $exportRoot 'traffic.nft'
+$raceRoute = Join-Path $exportRoot 'first.nfr'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
 $packProbe = Join-Path $buildRoot 'nfsmw_world_pack_probe.exe'
@@ -34,10 +35,11 @@ $runtimeSmoke = Join-Path $buildRoot 'nfsmw_original_world_runtime_smoke.exe'
 $exporter = Join-Path $PSScriptRoot 'original_world_export.py'
 $texturePacker = Join-Path $PSScriptRoot 'original_world_texture_pack.py'
 $roadGraphTool = Join-Path $PSScriptRoot 'original_road_graph.py'
-$totalSteps = if ($Textured) { 6 } else { 5 }
+$raceRouteTool = Join-Path $PSScriptRoot 'original_race_route.py'
+$totalSteps = if ($Textured) { 7 } else { 6 }
 
 foreach ($required in @($stream, $indexer, $packProbe, $runtimeSmoke, $exporter,
-                         $roadGraphTool)) {
+                         $roadGraphTool, $raceRouteTool)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Falta el componente del pipeline: $required"
     }
@@ -91,7 +93,11 @@ $graphStep = "[$(if ($Textured) { 5 } else { 4 })/$totalSteps]"
 Write-Host "$graphStep Derivando la red NFTR desde las carreteras originales"
 Invoke-Checked 'python' @($roadGraphTool, $exportRoot, $trafficGraph)
 
-$smokeStep = "[$(if ($Textured) { 6 } else { 5 })/$totalSteps]"
+$raceStep = "[$(if ($Textured) { 6 } else { 5 })/$totalSteps]"
+Write-Host "$raceStep Derivando la ruta NFR1 desde la red NFTR"
+Invoke-Checked 'python' @($raceRouteTool, $trafficGraph, $raceRoute)
+
+$smokeStep = "[$(if ($Textured) { 7 } else { 6 })/$totalSteps]"
 Write-Host "$smokeStep Validando WorldRuntime y rasterizador host"
 $smokeArguments = @($exportRoot)
 if ($Textured) {
@@ -106,3 +112,4 @@ if ($Textured) {
     Write-Host "Texturas: $textureRoot"
 }
 Write-Host "Tráfico:  $trafficGraph"
+Write-Host "Carrera:  $raceRoute"

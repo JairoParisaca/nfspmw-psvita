@@ -1,4 +1,5 @@
 #include "nfsmw/app/drive_screen.hpp"
+#include "nfsmw/app/drive_hud.hpp"
 
 #include "nfsmw/assets/resources.hpp"
 #include "nfsmw/platform/file.hpp"
@@ -17,6 +18,8 @@ constexpr unsigned kTextureEntries = 256;
 constexpr std::size_t kTextureBytes = 16u * 1024u * 1024u;
 constexpr unsigned kTrafficRoadCapacity = 65536;
 constexpr unsigned kTrafficAgentCapacity = 32;
+constexpr unsigned kRacePointCapacity = 4096;
+constexpr unsigned kRaceGateCapacity = 32;
 constexpr unsigned kScreenWidth = 960;
 constexpr unsigned kScreenHeight = 544;
 
@@ -34,6 +37,13 @@ alignas(16) drive::TrafficGraph traffic_graph(traffic_roads,
                                                 kTrafficRoadCapacity);
 alignas(16) drive::TrafficSimulation traffic_simulation(
     traffic_agents, kTrafficAgentCapacity, &traffic_graph);
+alignas(16) drive::Point3 race_points[kRacePointCapacity];
+alignas(16) float race_lengths[kRacePointCapacity];
+alignas(16) drive::RaceGate race_gates[kRaceGateCapacity];
+alignas(16) drive::RaceRoute race_route(
+    race_points, kRacePointCapacity, race_lengths, kRacePointCapacity,
+    race_gates, kRaceGateCapacity);
+alignas(16) drive::RaceRuntime race_runtime;
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -47,7 +57,7 @@ alignas(64) world::WorldScene world_scene(
         return config;
     }());
 
-alignas(16) drive::DriveScene drive_scene(&world_scene, nullptr,
+alignas(16) drive::DriveScene drive_scene(&world_scene, &race_runtime,
                                           &traffic_simulation);
 
 bool path_directory(const char* file_path, char* directory,
@@ -161,6 +171,16 @@ bool DriveScreen::resolve_world_roots() {
     } else {
         platform::log("[nfsmw-drive] traffic graph absent; free roam only\n");
     }
+    race_path_[0] = '\0';
+    char resolved_race[sizeof(race_path_)]{};
+    if (assets::resolve_data_path("WORLD/first.nfr", resolved_race,
+                                  sizeof(resolved_race)) &&
+        path_file_exists(resolved_race)) {
+        std::snprintf(race_path_, sizeof(race_path_), "%s", resolved_race);
+        platform::log("[nfsmw-drive] race route: %s\n", race_path_);
+    } else {
+        platform::log("[nfsmw-drive] race route absent; free roam only\n");
+    }
     return true;
 }
 
@@ -235,16 +255,20 @@ bool DriveScreen::open() {
     char resolved_world[sizeof(world_root_)]{};
     char resolved_texture[sizeof(texture_root_)]{};
     char resolved_traffic[sizeof(traffic_path_)]{};
+    char resolved_race[sizeof(race_path_)]{};
     std::memcpy(resolved_world, world_root_, sizeof(resolved_world));
     std::memcpy(resolved_texture, texture_root_, sizeof(resolved_texture));
     std::memcpy(resolved_traffic, traffic_path_, sizeof(resolved_traffic));
+    std::memcpy(resolved_race, race_path_, sizeof(resolved_race));
     return open_at(resolved_world, resolved_texture[0] != '\0'
         ? resolved_texture : nullptr,
-        resolved_traffic[0] != '\0' ? resolved_traffic : nullptr);
+        resolved_traffic[0] != '\0' ? resolved_traffic : nullptr,
+        resolved_race[0] != '\0' ? resolved_race : nullptr);
 }
 
 bool DriveScreen::open_at(const char* world_root, const char* texture_root,
-                          const char* traffic_path) {
+                          const char* traffic_path,
+                          const char* race_path) {
     close();
     if (pixels_ == nullptr || width_ == 0 || height_ == 0 ||
         pitch_ < width_ || width_ > kScreenWidth || height_ > kScreenHeight ||
@@ -257,11 +281,15 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         texture_root_, sizeof(texture_root_), "%s", texture_root);
     const int traffic_length = traffic_path == nullptr ? 0 : std::snprintf(
         traffic_path_, sizeof(traffic_path_), "%s", traffic_path);
+    const int race_length = race_path == nullptr ? 0 : std::snprintf(
+        race_path_, sizeof(race_path_), "%s", race_path);
     if (world_length <= 0 || static_cast<std::size_t>(world_length) >=
             sizeof(world_root_) || texture_length < 0 ||
         static_cast<std::size_t>(texture_length) >= sizeof(texture_root_) ||
         traffic_length < 0 ||
-        static_cast<std::size_t>(traffic_length) >= sizeof(traffic_path_)) {
+        static_cast<std::size_t>(traffic_length) >= sizeof(traffic_path_) ||
+        race_length < 0 ||
+        static_cast<std::size_t>(race_length) >= sizeof(race_path_)) {
         close();
         return false;
     }
@@ -273,10 +301,23 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
                           candidate);
         }
     }
+    if (race_path_[0] == '\0') {
+        char candidate[sizeof(race_path_)]{};
+        if (join_path(world_root_, "first.nfr", candidate,
+                      sizeof(candidate)) && path_file_exists(candidate)) {
+            std::snprintf(race_path_, sizeof(race_path_), "%s", candidate);
+        }
+    }
     if (!world_scene.open(world_root_, texture_root)) {
         platform::log("[nfsmw-drive] world pack could not be opened: %s\n",
                       world_root_);
         return false;
+    }
+    race_route.clear();
+    const bool has_race = race_path_[0] != '\0' &&
+        race_route.load(race_path_);
+    if (race_path_[0] != '\0' && !has_race) {
+        platform::log("[nfsmw-drive] invalid race route; using free roam\n");
     }
     const world::TilePackReader& reader = world_scene.runtime().reader();
     const world::TilePackIndexEntry* first = reader.entry(0);
@@ -295,7 +336,15 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
             break;
         }
     }
-    const world::TileCoord center{spawn_entry->x, spawn_entry->y};
+    world::TileCoord center{spawn_entry->x, spawn_entry->y};
+    if (has_race && race_route.point(0) != nullptr) {
+        const drive::Point3& start = *race_route.point(0);
+        center = {static_cast<int>(std::floor(start.x / 128.0f)),
+                  static_cast<int>(std::floor(start.y / 128.0f))};
+        if (reader.find(center) == nullptr) {
+            race_route.clear();
+        }
+    }
     const world::TileUpdateResult streamed = world_scene.update(center, true);
     if (!streamed.success) {
         platform::log("[nfsmw-drive] initial stream failed at tile %d,%d\n",
@@ -304,8 +353,13 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         return false;
     }
     drive::VehicleState initial{};
-    if (!choose_spawn(center, initial) || !drive_scene.start_free_roam(center, initial)) {
+    const bool initial_ok = race_route.loaded()
+        ? drive_scene.start_race(race_route, center, initial)
+        : (choose_spawn(center, initial) &&
+           drive_scene.start_free_roam(center, initial));
+    if (!initial_ok) {
         world_scene.close();
+        race_route.clear();
         return false;
     }
     traffic_graph.clear();
@@ -343,13 +397,22 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     } else {
         traffic_graph.clear();
     }
+    const drive::VehicleState* active_player = drive_scene.runtime().player();
+    if (active_player == nullptr) {
+        drive_scene.stop();
+        world_scene.close();
+        race_route.clear();
+        return false;
+    }
     float spawn_ground = 0.0f;
     const bool spawn_grounded = world_scene.ground(
-        initial.position.x, initial.position.y, initial.position.z,
+        active_player->position.x, active_player->position.y,
+        active_player->position.z,
         &spawn_ground);
     platform::log("[nfsmw-drive] spawn=(%.3f,%.3f,%.3f) yaw=%.3f ground=%u z=%.3f\n",
-                  initial.position.x, initial.position.y, initial.position.z,
-                  initial.yaw, spawn_grounded ? 1u : 0u, spawn_ground);
+                  active_player->position.x, active_player->position.y,
+                  active_player->position.z, active_player->yaw,
+                  spawn_grounded ? 1u : 0u, spawn_ground);
     open_ = true;
     platform::log("[nfsmw-drive] opened tile=%d,%d resident=%u bytes=%u\n",
                   center.x, center.y, streamed.loaded,
@@ -366,7 +429,9 @@ void DriveScreen::close() {
     std::memset(world_root_, 0, sizeof(world_root_));
     std::memset(texture_root_, 0, sizeof(texture_root_));
     std::memset(traffic_path_, 0, sizeof(traffic_path_));
+    std::memset(race_path_, 0, sizeof(race_path_));
     traffic_graph.clear();
+    race_route.clear();
     telemetry_ = {};
 }
 
@@ -378,6 +443,16 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     const drive::DriveFrameResult result = drive_scene.update(
         input, dt, current_tile(), false);
     telemetry_.simulation = result;
+    if (race_route.loaded()) {
+        const drive::RaceRuntimeState* race =
+            drive_scene.runtime().race_state();
+        if (race != nullptr) {
+            telemetry_.race_active = race->status == drive::RaceStatus::Running;
+            telemetry_.race_distance = race->route_distance;
+            telemetry_.race_gate = race->next_gate_index;
+            telemetry_.race_lap = race->lap;
+        }
+    }
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -401,6 +476,8 @@ bool DriveScreen::traffic_loaded() const { return traffic_graph.loaded(); }
 std::size_t DriveScreen::traffic_roads() const {
     return traffic_graph.road_count();
 }
+
+bool DriveScreen::race_loaded() const { return race_route.loaded(); }
 
 render::WorldCamera DriveScreen::make_camera() const {
     render::WorldCamera camera{};
@@ -449,6 +526,14 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     render::WorldRenderStats stats = drive_scene.render(target, camera, backend);
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
+    const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
+    render_drive_hud(target, {
+        player(), race_route.loaded() ? &race_route : nullptr,
+        race != nullptr ? race->route_distance : 0.0f,
+        race != nullptr ? race->next_gate_index : 0u,
+        telemetry_.simulation.traffic_count,
+        telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable,
+    });
     ++telemetry_.frame_index;
     telemetry_.render = stats;
     telemetry_.resident_tiles = world_scene.runtime().stream().resident_count();
@@ -461,7 +546,8 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     if (telemetry_.frame_index % 60u == 0u) {
         platform::log(
             "[nfsmw-drive] frame=%u tiles=%u tile_bytes=%u input=%u "
-            "queued=%u drawn=%u traffic=%u traffic_drawn=%u textures=%u/%u\n",
+            "queued=%u drawn=%u traffic=%u traffic_drawn=%u race=%.1f "
+            "gate=%u textures=%u/%u\n",
             static_cast<unsigned>(telemetry_.frame_index),
             static_cast<unsigned>(telemetry_.resident_tiles),
             static_cast<unsigned>(telemetry_.resident_tile_bytes),
@@ -470,6 +556,8 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
             static_cast<unsigned>(stats.drawn_triangles),
             static_cast<unsigned>(telemetry_.simulation.traffic_count),
             static_cast<unsigned>(telemetry_.traffic_drawn_triangles),
+            telemetry_.race_distance,
+            static_cast<unsigned>(telemetry_.race_gate),
             static_cast<unsigned>(telemetry_.texture_hits),
             static_cast<unsigned>(telemetry_.texture_misses));
     }

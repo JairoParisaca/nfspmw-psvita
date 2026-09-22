@@ -101,6 +101,7 @@ endif()
 # regressions before a VitaSDK build is available.
 add_library(nfsmw_app_runtime STATIC
     src/app/drive_screen.cpp
+    src/app/drive_hud.cpp
 )
 target_include_directories(nfsmw_app_runtime PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(nfsmw_app_runtime PUBLIC nfsmw_drive_runtime)

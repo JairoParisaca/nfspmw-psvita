@@ -143,7 +143,15 @@ presupuesto de memoria por tile separado para Vita3K.
   carga de forma opcional y activa agentes deterministas sin copiar el pack
   privado de Karl; faltan las rutas de eventos, policía, puertas y
   checkpoints del formato original.
-- Resolver esas rutas y el HUD con el mismo ciclo de actualización fijo.
+- `tools/original_race_route.py` deriva un `first.nfr` reproducible desde esa
+  red. `DriveScreen` inicia `RaceRuntime` cuando el recurso existe, avanza la
+  distancia y gates con el mismo suelo residente y conserva free roam si no
+  hay ruta válida.
+- `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
+  con primitivas acotadas del framebuffer; queda sustituirlas por las
+  texturas/FNTF originales y añadir la navegación de gates de eventos.
+- Resolver las rutas de eventos originales con el mismo ciclo de actualización
+  fijo.
 - Añadir colisiones visuales y tráfico renderizado de forma incremental,
   manteniendo pruebas host para cada frontera.
 

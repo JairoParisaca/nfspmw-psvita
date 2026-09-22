@@ -178,6 +178,9 @@ por el backend GXM/vita2d manteniendo la misma cola `RenderBackend`.
 `DriveScene` añade la misma frontera para conducción: conecta `DriveRuntime`,
 `RaceRuntime` y `TrafficSimulation` al mundo sin duplicar streaming ni el
 callback de materiales.
+`app/drive_hud` dibuja velocidad, nitro, tráfico, progreso de carrera y un
+mini mapa acotado; la capa no conoce vita2d y puede cambiarse por las texturas
+FNTF/HUD originales cuando se conecte el backend de Vita.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
@@ -592,7 +595,8 @@ El empaquetador copia `world.nfi`, `world.nfp` y los informes opcionales a
 copia `textures.nfi`, `textures.nft` y sus manifiestos a
 `$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/`; el runtime Vita podrá abrir ambos
 recursos desde la misma raíz. Si el pack contiene `traffic.nft`, también lo
-copia a `WORLD/` y `DriveScreen` activa el tráfico derivado de las carreteras.
+copia a `WORLD/`. Si contiene `first.nfr`, copia también la ruta de carrera;
+`DriveScreen` activa tráfico y carrera derivados de las carreteras.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
@@ -606,7 +610,20 @@ python tools\original_road_graph.py `
 El resultado es un NFTR v1 con presupuesto fijo; el grafo es una aproximación
 espacial reproducible y deja pendientes los metadatos de eventos y policía.
 
-El smoke acepta el atlas como segundo argumento y el grafo NFTR como tercero.
+La ruta de carrera se puede fabricar desde ese mismo grafo:
+
+```powershell
+python tools\original_race_route.py `
+  "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone\traffic.nft" `
+  "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone\first.nfr"
+```
+
+`first.nfr` usa el formato NFR1 v3 validado por `RaceRoute`; sus gates son
+espaciales y reproducibles, mientras los marcadores de eventos privados aún
+quedan pendientes.
+
+El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero y
+la ruta NFR1 como cuarto.
 Con la vecindad del primer tile del pack completo texturizado, la validación
 host cargó 28 materiales desde NFTP, no tuvo fallos de lectura y rasterizó
 30.747 píxeles.
@@ -621,13 +638,16 @@ un lector paralelo:
 $world = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone"
 $textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compressed-standalone"
 $traffic = "$world\traffic.nft"
-& "$env:NFSMW_PORT_WORK_ROOT\host-traffic-integration\nfsmw_drive_screen_smoke.exe" $world $textures $traffic
+$race = "$world\first.nfr"
+& "$env:NFSMW_PORT_WORK_ROOT\host-race-integration3\nfsmw_drive_screen_smoke.exe" $world $textures $traffic $race
 ```
 
 La prueba abre la celda con carretera, avanza un frame fijo y confirma que el
 framebuffer recibe geometría. También imprime `DriveFrameTelemetry`, con
 tiles, bytes residentes, tráfico activo, texturas y el efecto del presupuesto
-LRU de 16 MiB; la misma telemetría se registra cada 60 frames en Vita.
+LRU de 16 MiB, además de distancia y gates de carrera; con `first.nfr` avanza
+60 frames para verificar el movimiento. La misma telemetría se registra cada
+60 frames en Vita.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:

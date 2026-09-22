@@ -141,6 +141,10 @@ copy_optional_world_pack() {
         cp -f "$WORLD_PACK_ROOT/traffic.nft" "$PACKAGE_ROOT/nfsmw/WORLD/traffic.nft"
         echo "Red de tráfico NFTR copiada: $PACKAGE_ROOT/nfsmw/WORLD/traffic.nft"
     fi
+    if [[ -f "$WORLD_PACK_ROOT/first.nfr" ]]; then
+        cp -f "$WORLD_PACK_ROOT/first.nfr" "$PACKAGE_ROOT/nfsmw/WORLD/first.nfr"
+        echo "Ruta de carrera NFR1 copiada: $PACKAGE_ROOT/nfsmw/WORLD/first.nfr"
+    fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
 }
 
