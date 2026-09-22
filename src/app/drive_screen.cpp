@@ -196,29 +196,50 @@ unsigned load_traffic_vehicle_models(const char* world_root) {
     return loaded;
 }
 
-bool load_opponent_vehicle_model(const char* world_root) {
+bool load_opponent_vehicle_model(
+    const char* world_root, const drive::EventDescriptor* event) {
     opponent_vehicle_model.clear();
     if (world_root == nullptr || world_root[0] == '\0') {
         return false;
     }
-    // The source converter may provide a per-opponent directory later. Until
-    // then MUSTANGGT is the bounded career-rival fallback shared by the
-    // blacklist events; the procedural renderer remains the final fallback.
-    static const char* const candidates[] = {
-        "OPPONENTS/MUSTANGGT", "OPPONENTS/RAZOR", "OPPONENTS/RONNIE",
-        "OPPONENTS/BULL", "OPPONENTS/ROG", "OPPONENTS/WEBSTER",
+    // Prefer the source car associated with the active rival and fall back to
+    // MUSTANGGT when a per-opponent pack is not present. The procedural
+    // renderer remains the final fallback.
+    const char* preferred = "MUSTANGGT";
+    if (event != nullptr) {
+        if (std::strcmp(event->opponent, "RONNIE") == 0) {
+            preferred = "SUPRA";
+        } else if (std::strcmp(event->opponent, "BULL") == 0) {
+            preferred = "SLR";
+        }
+    }
+    const char* candidates[] = {
+        preferred, "MUSTANGGT", "SUPRA", "SLR", "RAZOR", "RONNIE",
+        "BULL", "ROG", "WEBSTER",
     };
-    for (const char* relative : candidates) {
+    constexpr std::size_t kCandidateCount = sizeof(candidates) /
+        sizeof(candidates[0]);
+    for (std::size_t index = 0; index < kCandidateCount; ++index) {
+        const char* relative_name = candidates[index];
+        bool duplicate = false;
+        for (std::size_t prior = 0; prior < index; ++prior) {
+            duplicate = duplicate || std::strcmp(candidates[prior],
+                                                  relative_name) == 0;
+        }
+        if (duplicate) {
+            continue;
+        }
         char directory[320]{};
         const int written = std::snprintf(directory, sizeof(directory),
-                                          "%s/%s", world_root, relative);
+                                          "%s/OPPONENTS/%s", world_root,
+                                          relative_name);
         if (written <= 0 || static_cast<std::size_t>(written) >=
                                 sizeof(directory)) {
             continue;
         }
         if (opponent_vehicle_model.load(directory)) {
             platform::log("[nfsmw-drive] opponent model=%s triangles=%u\n",
-                          relative, static_cast<unsigned>(
+                          relative_name, static_cast<unsigned>(
                               opponent_vehicle_model.triangle_count()));
             return true;
         }
@@ -533,7 +554,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         event_path_[0] = '\0';
         platform::log("[nfsmw-drive] invalid event catalog; quick race only\n");
     }
-    (void)load_opponent_vehicle_model(world_root_);
+    (void)load_opponent_vehicle_model(world_root_,
+                                      career_runtime.current_event());
     // Generated traffic models are optional. Keep the simulation usable with
     // only NFTR by retaining the colored billboard fallback below.
     (void)load_traffic_vehicle_models(world_root_);
