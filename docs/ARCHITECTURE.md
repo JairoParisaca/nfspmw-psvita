@@ -124,7 +124,8 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   gana; no depende del renderer ni de un formato de guardado concreto.
 - `drive/career_store` separa la persistencia de esa simulación: escribe dos
   ranuras NFS1 de tamaño fijo con secuencia y CRC32, valida alias y límites al
-  leer y conserva la ranura anterior si la última escritura queda corrupta.
+  leer, conserva la ranura anterior si la última escritura queda corrupta y
+  rechaza escribir cuando encuentra un slot inválido para no ocultar evidencia.
   La ruta se crea mediante la frontera de plataforma, de modo que el mismo
   formato puede usarse en host y Vita3K/Vita sin introducir asignaciones
   dinámicas ni importar partidas del PC.

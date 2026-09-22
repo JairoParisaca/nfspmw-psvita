@@ -147,6 +147,10 @@ bool CareerStore::save(const char* directory,
     CareerSaveRecord second{};
     const int first_status = read_slot(directory, 0u, first);
     const int second_status = read_slot(directory, 1u, second);
+    // Never replace a slot that failed validation. Keeping the corrupt file
+    // makes recovery and diagnosis possible instead of silently destroying
+    // the only copy that might still be recoverable by a future migrator.
+    if (first_status < 0 || second_status < 0) return false;
     const bool have_first = first_status == 0;
     const bool have_second = second_status == 0;
     unsigned target = 0u;

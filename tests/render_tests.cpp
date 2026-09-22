@@ -1274,6 +1274,11 @@ void test_career_store() {
     assert(store.load(root.string().c_str(), loaded) ==
            nfsmw::drive::CareerStoreStatus::Loaded);
     assert(loaded.sequence == 1u && loaded.completed_mask == 3u);
+    saved.completed_mask = 15u;
+    assert(!store.save(root.string().c_str(), saved));
+    assert(store.load(root.string().c_str(), loaded) ==
+           nfsmw::drive::CareerStoreStatus::Loaded);
+    assert(loaded.sequence == 1u && loaded.completed_mask == 3u);
     std::filesystem::remove_all(root);
 }
 
