@@ -1,7 +1,9 @@
 build/
+.nfsmw-work/
 out/
 *.elf
 *.self
 *.vpk
 *.velf
+__pycache__/
 

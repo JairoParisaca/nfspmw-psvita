@@ -6,10 +6,13 @@ set -euo pipefail
 # installation at ux0:/data/nfsmw/.
 
 GAME_ROOT="${1:-}"
-BUILD_ROOT="${2:-$HOME/nfsmw-build-vita}"
-PACKAGE_ROOT="${3:-$HOME/nfsmw-vita-package}"
+WORK_ROOT="${NFSMW_PORT_WORK_ROOT:-/mnt/d/Pryectos PSVITA/.nfsmw-work}"
+BUILD_ROOT="${2:-$WORK_ROOT/vita}"
+PACKAGE_ROOT="${3:-$WORK_ROOT/vita-package}"
 COPY_MODE="${NFSMW_COPY_MODE:-minimal}"
 MENU_VEHICLE="${NFSMW_MENU_VEHICLE:-BMWM3GTRE46}"
+FRONTEND_PROBE_ROOT="${NFSMW_FRONTEND_PROBE_ROOT:-$WORK_ROOT/frontend-probe}"
+WORLD_PACK_ROOT="${NFSMW_WORLD_PACK_ROOT:-}"
 
 # CMake can find VitaSDK through CMAKE_TOOLCHAIN_FILE, but this script invokes
 # vita-mksfoex/vita-pack-vpk by name. Make the package step use the same SDK
@@ -27,7 +30,9 @@ done
 
 if [[ -z "$GAME_ROOT" ]]; then
     echo "Uso: $0 <ruta-juego> [build-vita] [carpeta-salida]" >&2
+    echo "Modo pista opcional: NFSMW_COPY_MODE=drive $0 <ruta-juego>" >&2
     echo "Modo completo opcional: NFSMW_COPY_MODE=all $0 <ruta-juego>" >&2
+    echo "Pack espacial opcional: NFSMW_WORLD_PACK_ROOT=/ruta/world-v1 $0 <ruta-juego>" >&2
     exit 2
 fi
 
@@ -48,6 +53,7 @@ mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND/fng"
 mkdir -p "$PACKAGE_ROOT/nfsmw/FRONTEND/PLATFORMS"
 mkdir -p "$PACKAGE_ROOT/nfsmw/LANGUAGES"
 mkdir -p "$PACKAGE_ROOT/nfsmw/MOVIES"
+mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD"
 # Do not leave stale VP6 files from a previous package beside the converted
 # movies; runtime selection must be deterministic.
 find "$PACKAGE_ROOT/nfsmw/MOVIES" -maxdepth 1 -type f -delete
@@ -95,7 +101,10 @@ copy_required_asset() {
 }
 
 copy_optional_extracted_frontend() {
-    local source_root="$GAME_ROOT/nfsmw-frontend-probe/frontb/fng"
+    local source_root="$FRONTEND_PROBE_ROOT"
+    if [[ -d "$source_root/frontb/fng" ]]; then
+        source_root="$source_root/frontb/fng"
+    fi
     if [[ ! -d "$source_root" ]]; then
         return 0
     fi
@@ -107,6 +116,23 @@ copy_optional_extracted_frontend() {
     if [[ "$copied" -gt 0 ]]; then
         echo "FNG originales extraídos copiados: $copied"
     fi
+}
+
+copy_optional_world_pack() {
+    if [[ -z "$WORLD_PACK_ROOT" ]]; then
+        return 0
+    fi
+    if [[ ! -f "$WORLD_PACK_ROOT/world.nfi" ||
+          ! -f "$WORLD_PACK_ROOT/world.nfp" ]]; then
+        echo "El pack espacial debe contener world.nfi y world.nfp: $WORLD_PACK_ROOT" >&2
+        exit 1
+    fi
+    cp -f "$WORLD_PACK_ROOT/world.nfi" "$PACKAGE_ROOT/nfsmw/WORLD/world.nfi"
+    cp -f "$WORLD_PACK_ROOT/world.nfp" "$PACKAGE_ROOT/nfsmw/WORLD/world.nfp"
+    if [[ -f "$WORLD_PACK_ROOT/world-export.json" ]]; then
+        cp -f "$WORLD_PACK_ROOT/world-export.json" "$PACKAGE_ROOT/nfsmw/WORLD/world-export.json"
+    fi
+    echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
 }
 
 copy_movie_candidate() {
@@ -199,6 +225,15 @@ copy_required_asset "FRONTEND/PLATFORMS/CUSTOMIZATION_SHOP_BACKROOM.BIN"
     copy_required_asset "GLOBAL/FE_ATTRIB.bin"
 copy_required_frontend "FrontB.lzc"
 copy_required_frontend "DEMO_FRONTEND.BUN"
+    if [[ "$COPY_MODE" == "drive" ]]; then
+        # Keep the original road data outside the VPK. The runtime can then
+        # promote these legal resources into the bounded tile-pack format
+        # without changing the frontend package or duplicating 534 MiB in
+        # the executable distribution.
+        copy_required_asset "TRACKS/L2RA.BUN"
+        copy_required_asset "TRACKS/STREAML2RA.BUN"
+        copy_required_asset "TRACKS/L2RA/TrackMaps.bin"
+    fi
     copy_required_language "Spanish.bin"
     copy_required_language "English.bin"
     # The PC Multi16 selector works from language tables, not from the
@@ -231,6 +266,7 @@ fi
 # Prefer the host-extracted FEn files when the probe output is present. The
 # Vita reader still falls back to FrontB.lzc, so this remains optional.
 copy_optional_extracted_frontend
+copy_optional_world_pack
 
 vita-mksfoex \
     -s TITLE_ID=BALA00001 \

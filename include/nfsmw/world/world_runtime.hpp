@@ -1,0 +1,67 @@
+#pragma once
+
+#include "nfsmw/render/world_renderer.hpp"
+#include "nfsmw/world/tile_pack.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace nfsmw::world {
+
+struct WorldRuntimeConfig {
+    TileStreamConfig stream{};
+    render::WorldRenderSettings render{};
+};
+
+// Owns the source reader and composes it with the generic residency and
+// renderer layers. Slot and queue storage stay with the caller so a Vita
+// build can place them in a deliberate memory pool instead of the stack.
+class WorldRuntime {
+public:
+    WorldRuntime(TileSlot* slots, std::size_t slot_capacity,
+                 render::RenderPrimitive* queue_storage,
+                 std::size_t queue_capacity,
+                 WorldRuntimeConfig config = {});
+    ~WorldRuntime();
+
+    WorldRuntime(const WorldRuntime&) = delete;
+    WorldRuntime& operator=(const WorldRuntime&) = delete;
+
+    bool open(const char* root);
+    void close();
+    bool is_open() const { return reader_.is_open(); }
+
+    TileUpdateResult update(TileCoord center, bool force_full = false);
+    bool ground(float x, float y, float previous_z, float* z) const;
+    static bool ground_query(void* context, float x, float y,
+                             float previous_z, float* z);
+    render::WorldRenderStats render(
+        render::RasterTarget target, const render::WorldCamera& camera,
+        render::WorldTextureLookup texture_lookup = nullptr,
+        void* texture_context = nullptr,
+        render::RenderBackend backend = {});
+
+    const TileStream& stream() const { return stream_; }
+    const TilePackReader& reader() const { return reader_; }
+
+private:
+    struct GroundCacheEntry {
+        bool valid = false;
+        TileCoord coord{};
+        std::uint32_t triangle_index = 0;
+    };
+
+    void clear_ground_cache() const;
+    void prune_ground_cache() const;
+
+    static constexpr std::size_t kGroundCacheCapacity = 8;
+    TileSlot* slots_ = nullptr;
+    std::size_t slot_capacity_ = 0;
+    TilePackReader reader_;
+    TileStream stream_;
+    render::WorldRenderer renderer_;
+    mutable GroundCacheEntry ground_cache_[kGroundCacheCapacity]{};
+    mutable std::size_t ground_cache_cursor_ = 0;
+};
+
+} // namespace nfsmw::world

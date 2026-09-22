@@ -8,7 +8,56 @@ No se copia `speed.exe`, DLLs ni recursos del juego dentro de este repositorio.
 La instalación del juego se usa como una ruta externa de datos durante el
 desarrollo y el usuario debe conservarla legalmente.
 
+En el entorno actual las rutas de trabajo son:
+
+```powershell
+$env:NFSMW_PROJECT_ROOT = 'D:\Pryectos PSVITA\nfspmw-psvita'
+$env:NFSMW_GAME_ROOT = 'D:\Pryectos PSVITA\Need for Speed Most Wanted'
+$env:NFSMW_REFERENCE_ROOT = 'D:\Pryectos PSVITA\NFSMW-Vita-v0.01'
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+```
+
+Los ejemplos antiguos de WSL sólo cambian la sintaxis de estas variables
+(`D:\` se monta como `/mnt/d/`); no representan otra copia del proyecto ni
+requieren descargar recursos adicionales.
+
 ## Estado actual
+
+La base está separada por aplicación, recursos, render y plataforma. El mapa
+de esa arquitectura y la comparación con el renderer del repositorio de
+referencia están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). La hoja de
+ruta por fases está en [docs/PORT_PLAN.md](docs/PORT_PLAN.md). La prueba
+host `render_pipeline` valida el presupuesto de triángulos y el depth testing
+del renderer portable, además de la cola ordenada, la caché de texturas y la
+residencia incremental de sectores. El lector `world.nfi/world.nfp` valida el
+pack espacial y `WorldRenderer` lo convierte en una escena acotada por frustum,
+clipping y presupuesto de triángulos antes de rasterizarla. El callback de
+materiales permite conectarlo al `TextureCache` y al backend Vita sin acoplar
+el formato de los recursos al renderer. `WorldRuntime` reúne lector, streaming
+y renderer en una interfaz de actualización y dibujo para la futura pantalla
+de conducción. La biblioteca `nfsmw_drive` añade física de vehículo con
+subpasos deterministas y lectura validada de rutas NFR1, sin incluir cabeceras
+del SDK. `RaceRuntime` conecta ambos módulos con un estado de carrera explícito
+(`Idle`, `Running`, `Finished`, `GroundMissing`) y mantiene el avance de gates
+sin acoplar la física al lector de tiles.
+El renderer expone además `RenderBackend`: el host conserva el rasterizador de
+diagnóstico y Vita3K puede consumir la misma cola desde un backend GXM/vita2d.
+`TrafficGraph` ya valida el grafo `NFTR` de carreteras y permite muestrear
+carriles para NPC sin cargar el archivo completo ni mezclar tráfico con el
+renderer. `TrafficSimulation` sigue esos enlaces con anticipación limitada,
+ajusta la velocidad a las curvas y mantiene distancia con el jugador y otros
+vehículos; su `spawn_auto` selecciona carreteras de forma determinista dentro
+de un rango seguro alrededor del jugador. `vehicle_contact` reutiliza una
+colisión de dos círculos por carro,
+impulsos simétricos y daño por cuadrantes para tráfico, carreras y futuras
+props sin depender del backend de Vita.
+`DriveRuntime` reúne streaming, suelo, física de free-roam o carrera y tráfico
+en un ciclo común, dejando a la pantalla sólo la entrada, la cámara y el
+backend de dibujo. `WorldRuntime` conserva además una caché fija de superficies
+de carretera para que las consultas de suelo repetidas no recorran toda la
+geometría residente. `render_world_map` aporta un overlay de carreteras y
+marcadores con recorte y memoria del llamador, útil para recuperar el mapa de
+conducción sin acoplarlo a Vita2D.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
@@ -29,6 +78,65 @@ de bytes de su bloque `33320002` dentro del archivo original.
 
 `nfsmw_resource_read` demuestra el acceso de streaming: hace `seek` al offset
 resuelto y lee sólo el rango pedido, sin cargar el `.BUN` completo.
+
+`nfsmw_world_pack_probe` valida un directorio preparado con `world.nfi` y
+`world.nfp`, y muestra el número de tiles, triángulos, versión espacial y
+presupuesto de bytes antes de conectarlo al port.
+
+`nfsmw_original_world_index` lee `TRACKS/STREAML2RA.BUN` por ventanas y genera
+un índice JSON desechable con las raíces, objetos, descriptores de submalla y
+secciones de instancias del mundo original. No extrae geometría ni modifica la
+instalación. En la copia de trabajo actual valida 1.675 raíces (dos variantes
+de encabezado), 947 secciones de escena, 77.783 instancias y 21.437
+descriptores; esos metadatos son la entrada
+para convertir el mundo a tiles propios sin depender del `world.json` privado
+del repositorio de referencia:
+
+```powershell
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+$indexer = "$env:NFSMW_PORT_WORK_ROOT\host-debug\nfsmw_original_world_index.exe"
+$stream = "$env:NFSMW_GAME_ROOT\TRACKS\STREAML2RA.BUN"
+$output = "$env:NFSMW_PORT_WORK_ROOT\original-index\stream-world-index.json"
+New-Item -ItemType Directory -Force (Split-Path $output) | Out-Null
+& $indexer $stream $output
+```
+
+La geometría del mismo archivo se puede convertir a un pack espacial propio
+sin copiar el BUN al repositorio. El exportador usa `mmap`, mantiene los
+límites de memoria del runtime y deja todos los resultados en la carpeta
+temporal:
+
+```powershell
+$exporter = "$env:NFSMW_PROJECT_ROOT\tools\original_world_export.py"
+$worldPack = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v1"
+python $exporter $env:NFSMW_GAME_ROOT $worldPack
+
+$packProbe = "$env:NFSMW_PORT_WORK_ROOT\host-debug\nfsmw_world_pack_probe.exe"
+& $packProbe $worldPack
+
+$runtimeSmoke = "$env:NFSMW_PORT_WORK_ROOT\host-debug\nfsmw_original_world_runtime_smoke.exe"
+& $runtimeSmoke $worldPack
+```
+
+Para repetir las cuatro etapas (índice, conversión, validación del pack y
+render host) en una sola orden:
+
+```powershell
+$env:NFSMW_GAME_ROOT = 'D:\Pryectos PSVITA\Need for Speed Most Wanted'
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+powershell -ExecutionPolicy Bypass -File tools\build_world_pipeline.ps1
+```
+
+El parámetro opcional `-MaxInstances 100` produce un pack pequeño para una
+prueba rápida; la ejecución sin límite recorre toda la instalación.
+
+La ejecución local validada produce 4.633 tiles, 53.102 instancias
+deduplicadas y un pack de 193.742.248 bytes. La prueba de runtime carga la
+vecindad del primer tile y rasteriza geometría real antes de que el backend
+Vita la consuma. `world-export.json` conserva el inventario, el origen y las
+limitaciones de esta primera versión: colores diagnósticos en lugar de
+materiales TPK, sin colisiones ni eventos dinámicos y 24.675 instancias que
+requieren resolver plantillas LOD adicionales.
 
 La primera capa del streamer está en `nfsmw_stream_cache_test`: usa una cola
 priorizada (`High`, `Normal`, `Low`) y una caché LRU con presupuesto fijo en
@@ -59,14 +167,48 @@ Esto es deliberadamente anterior al renderizador: la Vita no puede ejecutar el
 PE32/D3D9 original, por lo que el port necesita un cargador y una representación
 propia de recursos antes de implementar mundo, vehículos o persecuciones.
 
+## Compilar en Windows sin dejar basura fuera del proyecto
+
+El flujo host usa las herramientas de Visual Studio que ya están instaladas;
+no descarga ni instala dependencias. Todos los builds, cachés y logs se guardan
+en una sola carpeta desechable. Se puede cambiar con `NFSMW_PORT_WORK_ROOT`,
+pero por defecto queda en `D:\Pryectos PSVITA\.nfsmw-work`:
+
+```powershell
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+python tools\build_host.py --build-name host-debug
+```
+
+Para borrar todas las salidas generadas:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\clean_work.ps1
+```
+
+El script de limpieza sólo elimina la carpeta indicada por
+`NFSMW_PORT_WORK_ROOT`; el código fuente y los datos del juego quedan fuera de
+esa ruta.
+
 ## Compilar en Ubuntu/WSL2
+
+Las salidas de WSL también se mantienen dentro de la carpeta desechable del
+proyecto. Define estas variables una vez antes de ejecutar los comandos:
+
+```bash
+export NFSMW_PORT_WORK_ROOT="/mnt/d/Pryectos PSVITA/.nfsmw-work"
+export HOST_BUILD="$NFSMW_PORT_WORK_ROOT/host-wsl"
+export VITA_BUILD="$NFSMW_PORT_WORK_ROOT/vita"
+export PACKAGE_ROOT="$NFSMW_PORT_WORK_ROOT/vita-package"
+export PROBE_ROOT="$NFSMW_PORT_WORK_ROOT/frontend-probe"
+mkdir -p "$PROBE_ROOT"
+```
 
 ```bash
 export VITASDK="/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/vitasdk"
 export PATH="$VITASDK/bin:$PATH"
 
-cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
-cmake --build build-host --parallel 2
+cmake -S . -B "$HOST_BUILD" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$HOST_BUILD" --parallel 2
 ```
 
 ## Primer ejecutable Vita
@@ -82,19 +224,19 @@ export VITASDK="/mnt/d/Users/holaj/Downloads/proyecto para need for speed most w
 export PATH="$VITASDK/bin:$PATH"
 
 cmake -S "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/nfsmw_psvita" \
-  -B "$HOME/nfsmw-build-vita" \
+  -B "$VITA_BUILD" \
   -DBUILD_VITA=ON \
   -DVITASDK="$VITASDK" \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
   -DCMAKE_BUILD_TYPE=Release
 
-cmake --build "$HOME/nfsmw-build-vita" --parallel 2
+cmake --build "$VITA_BUILD" --parallel 2
 ```
 
 El resultado será:
 
 ```text
-/home/holaj/nfsmw-build-vita/eboot.bin
+$VITA_BUILD/eboot.bin
 ```
 
 También se puede generar el VPK y la carpeta externa `nfsmw/` desde CMake.
@@ -102,14 +244,14 @@ Configura la ruta de la instalación una sola vez:
 
 ```bash
 cmake -S "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/nfsmw_psvita" \
-  -B "$HOME/nfsmw-build-vita" \
+  -B "$VITA_BUILD" \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
   -DNFSMW_GAME_ROOT="/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition" \
-  -DNFSMW_PACKAGE_ROOT="$HOME/nfsmw-vita-package" \
+  -DNFSMW_PACKAGE_ROOT="$PACKAGE_ROOT" \
   -DNFSMW_COPY_MODE=minimal
 
-cmake --build "$HOME/nfsmw-build-vita" \
+cmake --build "$VITA_BUILD" \
   --target nfsmw_vita_package \
   --parallel 2
 ```
@@ -117,9 +259,9 @@ cmake --build "$HOME/nfsmw-build-vita" \
 El objetivo crea:
 
 ```text
-$HOME/nfsmw-vita-package/nfsmw_vita_visual_test.vpk
-$HOME/nfsmw-vita-package/nfsmw/GLOBAL/GLOBALA.BUN
-$HOME/nfsmw-vita-package/nfsmw/GLOBAL/GLOBALB.BUN
+$PACKAGE_ROOT/nfsmw_vita_visual_test.vpk
+$PACKAGE_ROOT/nfsmw/GLOBAL/GLOBALA.BUN
+$PACKAGE_ROOT/nfsmw/GLOBAL/GLOBALB.BUN
 ```
 
 Si CMake ya estaba configurado sin `NFSMW_GAME_ROOT`, vuelve a ejecutar la
@@ -146,14 +288,14 @@ ejecutar la sonda sobre `PlatformCrib.BIN`. La salida incluye los chunks,
 tablas de vértices/índices y mallas que deben pasar al renderer de Vita:
 
 ```bash
-cmake --build "$HOME/nfsmw-build-host" \
+cmake --build "$HOST_BUILD" \
   --target nfsmw_tpk_probe \
   --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_tpk_probe" \
+"$HOST_BUILD/nfsmw_tpk_probe" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/FRONTEND/PLATFORMS/PlatformCrib.BIN" \
   unused \
-  > "$HOME/nfsmw-frontend-probe/PlatformCrib.geometry.txt"
+  > "$PROBE_ROOT/PlatformCrib.geometry.txt"
 ```
 
 ## Inspeccionar el frontend real
@@ -163,12 +305,11 @@ los nombres FNG que aparecen en el paquete, sin modificar la instalación
 original:
 
 ```bash
-cmake --build "$HOME/nfsmw-build-host" --target nfsmw_frontend_probe --parallel 2
-mkdir -p out
+cmake --build "$HOST_BUILD" --target nfsmw_frontend_probe --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_frontend_probe" \
+"$HOST_BUILD/nfsmw_frontend_probe" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/FRONTEND/FrontB.lzc" \
-  out/FrontB.decompressed.bin
+  "$PROBE_ROOT/FrontB.decompressed.bin"
 ```
 
 La salida debe mostrar el tamaño comprimido/descomprimido y una lista de
@@ -182,17 +323,17 @@ principal:
 
 ```bash
 cmake -S "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/nfsmw_psvita" \
-  -B "$HOME/nfsmw-build-host" \
+  -B "$HOST_BUILD" \
   -DCMAKE_BUILD_TYPE=Release
 
-cmake --build "$HOME/nfsmw-build-host" \
+cmake --build "$HOST_BUILD" \
   --target nfsmw_frontend_extract \
   --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_frontend_extract" \
+"$HOST_BUILD/nfsmw_frontend_extract" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/FRONTEND/FrontB.lzc" \
   MainMenu.fng \
-  "$HOME/nfsmw-frontend-probe/MainMenu.fng"
+  "$PROBE_ROOT/MainMenu.fng"
 ```
 
 El archivo extraído se usa para analizar el formato FEng; no se modifica el
@@ -201,12 +342,12 @@ El archivo extraído se usa para analizar el formato FEng; no se modifica el
 Para inspeccionar la estructura del FNG extraído:
 
 ```bash
-cmake --build "$HOME/nfsmw-build-host" \
+cmake --build "$HOST_BUILD" \
   --target nfsmw_fng_probe \
   --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_fng_probe" \
-  "$HOME/nfsmw-frontend-probe/MainMenu.fng"
+"$HOST_BUILD/nfsmw_fng_probe" \
+  "$PROBE_ROOT/MainMenu.fng"
 ```
 
 Esta prueba identifica el encabezado FEng, las secciones `TypS`, `Res`,
@@ -215,13 +356,13 @@ Esta prueba identifica el encabezado FEng, las secciones `TypS`, `Res`,
 Para analizar los objetos serializados del menú:
 
 ```bash
-cmake --build "$HOME/nfsmw-build-host" \
+cmake --build "$HOST_BUILD" \
   --target nfsmw_fng_objects_probe \
   --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_fng_objects_probe" \
-  "$HOME/nfsmw-frontend-probe/MainMenu.fng" \
-  > "$HOME/nfsmw-frontend-probe/MainMenu.objects.txt"
+"$HOST_BUILD/nfsmw_fng_objects_probe" \
+  "$PROBE_ROOT/MainMenu.fng" \
+  > "$PROBE_ROOT/MainMenu.objects.txt"
 ```
 
 Esta sonda reconoce la sección `Obj`, sus pares `FOb`/`ObjD` y los campos
@@ -322,12 +463,12 @@ registros `Scrp` para retirar ese fallback.
 Para repetir el cruce host entre el FNG y el idioma:
 
 ```bash
-cmake --build "$HOME/nfsmw-build-host" \
+cmake --build "$HOST_BUILD" \
   --target nfsmw_fng_message_probe \
   --parallel 2
 
-"$HOME/nfsmw-build-host/nfsmw_fng_message_probe" \
-  "$HOME/nfsmw-frontend-probe/MainMenu.fng" \
+"$HOST_BUILD/nfsmw_fng_message_probe" \
+  "$PROBE_ROOT/MainMenu.fng" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/LANGUAGES/English.bin"
 ```
 
@@ -338,13 +479,13 @@ export VITASDK="/mnt/d/Users/holaj/Downloads/proyecto para need for speed most w
 export PROJECT="/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/nfsmw_psvita"
 
 cmake -S "$PROJECT" \
-  -B "$HOME/nfsmw-build-vita" \
+  -B "$VITA_BUILD" \
   -DBUILD_VITA=ON \
   -DVITASDK="$VITASDK" \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
   -DCMAKE_BUILD_TYPE=Release
 
-cmake --build "$HOME/nfsmw-build-vita" \
+cmake --build "$VITA_BUILD" \
   --target eboot.bin-self \
   --parallel 2
 ```
@@ -352,7 +493,7 @@ cmake --build "$HOME/nfsmw-build-vita" \
 El archivo generado queda en:
 
 ```text
-$HOME/nfsmw-build-vita/eboot.bin
+$VITA_BUILD/eboot.bin
 ```
 
 El empaquetador `tools/package_vita.sh` crea el VPK y la carpeta externa
@@ -363,23 +504,55 @@ para el frontend y la primera escena 3D:
 chmod +x tools/package_vita.sh
 tools/package_vita.sh \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition" \
-  "$HOME/nfsmw-build-vita" \
-  "$HOME/nfsmw-vita-package"
+  "$VITA_BUILD" \
+  "$PACKAGE_ROOT"
 ```
 
 El resultado será:
 
 ```text
-$HOME/nfsmw-vita-package/nfsmw_vita_visual_test.vpk
-$HOME/nfsmw-vita-package/nfsmw/GLOBAL/GLOBALA.BUN
-$HOME/nfsmw-vita-package/nfsmw/GLOBAL/GLOBALB.BUN
-$HOME/nfsmw-vita-package/nfsmw/LANGUAGES/English.bin
-$HOME/nfsmw-vita-package/nfsmw/LANGUAGES/Spanish.bin
-$HOME/nfsmw-vita-package/nfsmw/FRONTEND/FrontB.lzc
-$HOME/nfsmw-vita-package/nfsmw/FRONTEND/PLATFORMS/PlatformCrib.BIN
-$HOME/nfsmw-vita-package/nfsmw/CARS/BMWM3GTRE46/GEOMETRY.BIN
-$HOME/nfsmw-vita-package/nfsmw/language.cfg
+$PACKAGE_ROOT/nfsmw_vita_visual_test.vpk
+$PACKAGE_ROOT/nfsmw/GLOBAL/GLOBALA.BUN
+$PACKAGE_ROOT/nfsmw/GLOBAL/GLOBALB.BUN
+$PACKAGE_ROOT/nfsmw/LANGUAGES/English.bin
+$PACKAGE_ROOT/nfsmw/LANGUAGES/Spanish.bin
+$PACKAGE_ROOT/nfsmw/FRONTEND/FrontB.lzc
+$PACKAGE_ROOT/nfsmw/FRONTEND/PLATFORMS/PlatformCrib.BIN
+$PACKAGE_ROOT/nfsmw/CARS/BMWM3GTRE46/GEOMETRY.BIN
+$PACKAGE_ROOT/nfsmw/language.cfg
 ```
+
+Para preparar además la primera base de datos de conducción con los recursos
+originales de Rockport, usa el modo `drive`. Los tres archivos grandes siguen
+fuera del VPK y quedan listos para el adaptador de sectores, que los convertirá
+gradualmente al formato acotado `NFWI/NFWT` usado por `WorldRuntime`:
+
+```bash
+NFSMW_COPY_MODE=drive tools/package_vita.sh \
+  "/ruta/a/Need for Speed Most Wanted" \
+  "$VITA_BUILD" \
+  "$PACKAGE_ROOT"
+```
+
+Este modo añade `TRACKS/L2RA.BUN`, `TRACKS/STREAML2RA.BUN` y
+`TRACKS/L2RA/TrackMaps.bin` a `ux0:/data/nfsmw/` sin copiar la instalación de
+PC al repositorio ni cargarla completa en memoria.
+
+Cuando ya exista el resultado de `original_world_export.py`, se puede incluir
+el pack preparado junto a esos datos grandes sin meterlo en el VPK:
+
+```bash
+NFSMW_COPY_MODE=drive \
+NFSMW_WORLD_PACK_ROOT="$NFSMW_PORT_WORK_ROOT/original-export/stream-world-v1" \
+tools/package_vita.sh \
+  "/ruta/a/Need for Speed Most Wanted" \
+  "$VITA_BUILD" \
+  "$PACKAGE_ROOT"
+```
+
+El empaquetador copia `world.nfi`, `world.nfp` y el informe opcional a
+`$PACKAGE_ROOT/nfsmw/WORLD/`; el runtime Vita podrá abrir esa carpeta como
+raíz de `WorldRuntime` en la siguiente integración de la pantalla de juego.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:
@@ -387,8 +560,8 @@ instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:
 ```bash
 NFSMW_COPY_MODE=all tools/package_vita.sh \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition" \
-  "$HOME/nfsmw-build-vita" \
-  "$HOME/nfsmw-vita-package-full"
+  "$VITA_BUILD" \
+  "$NFSMW_PORT_WORK_ROOT/vita-package-full"
 ```
 
 Después de instalar el VPK, copia el contenido de la carpeta `nfsmw/` a
@@ -400,9 +573,9 @@ Para una prueba rápida también se puede empaquetar `GLOBALA.BUN` y
 prioridad cuando ambos existan:
 
 ```bash
-mkdir -p "$HOME/nfsmw-vita-package"
-cp "$HOME/nfsmw-build-vita/eboot.bin" "$HOME/nfsmw-vita-package/eboot.bin"
-cd "$HOME/nfsmw-vita-package"
+mkdir -p "$PACKAGE_ROOT"
+cp "$VITA_BUILD/eboot.bin" "$PACKAGE_ROOT/eboot.bin"
+cd "$PACKAGE_ROOT"
 
 vita-mksfoex \
   -s TITLE_ID=BALA00001 \
@@ -428,43 +601,73 @@ que la ruta no coincide. Los tres indicadores inferiores representan
 Ejecutar contra la extracción limpia:
 
 ```bash
-./build-host/nfsmw_asset_probe \
+"$HOST_BUILD/nfsmw_asset_probe" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition"
 
-./build-host/nfsmw_jdlz_test \
+"$HOST_BUILD/nfsmw_jdlz_test" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GlobalB.lzc"
 
-./build-host/nfsmw_bchunk_scan \
+"$HOST_BUILD/nfsmw_bchunk_scan" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GLOBALA.BUN" \
   out/globala.index.txt
 
-./build-host/nfsmw_resource_index \
+"$HOST_BUILD/nfsmw_resource_index" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GLOBALB.BUN" \
   out/globalb.resources.index.txt
 
-./build-host/nfsmw_resource_read \
+"$HOST_BUILD/nfsmw_resource_read" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GLOBALB.BUN" \
   "Global\\GlobalTextures.tpk" 0 64
 
-./build-host/nfsmw_stream_cache_test \
+"$HOST_BUILD/nfsmw_stream_cache_test" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GLOBALB.BUN" \
   "Global\\GlobalTextures.tpk" 0 64 1048576
 
-./build-host/nfsmw_tpk_probe \
+"$HOST_BUILD/nfsmw_tpk_probe" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/GLOBAL/GLOBALB.BUN" \
   "Global\\GlobalTextures.tpk"
 
-./build-host/nfsmw_tpk_probe \
+"$HOST_BUILD/nfsmw_tpk_probe" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/CARS/911GT2/GEOMETRY.BIN" \
   "GEOMETRY.BIN"
 
-./build-host/nfsmw_huff_test \
+"$HOST_BUILD/nfsmw_huff_test" \
   "/mnt/d/Users/holaj/Downloads/proyecto para need for speed most wnated psvita/Need For Speed Most Wanted Black Edition/CARS/911GT2/PREVINYL.BIN" \
   "Vehicles\\Cars\\MW\\911GT2\\911GT2_precompvinyls.tpk" 0x78 \
   out/911gt2-vinyl-huff.bin
 
-./build-host/nfsmw_texture_format_test
+"$HOST_BUILD/nfsmw_texture_format_test"
 ```
 
 El `.vpk` no forma parte de esta primera etapa. Primero validaremos los
 formatos y luego añadiremos el streamer, la capa gráfica y el bucle de juego.
+
+## Inventario privado de los recursos originales
+
+La instalación de PC se mantiene fuera de Git. Para generar un inventario
+reproducible con tamaños, categorías y SHA-256, usa una carpeta de trabajo
+desechable dentro de `D:\Pryectos PSVITA`:
+
+```powershell
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+python tools\index_original.py `
+  'D:\Pryectos PSVITA\Need for Speed Most Wanted' `
+  --output "$env:NFSMW_PORT_WORK_ROOT\original-index\manifest.json"
+```
+
+El indexador sólo lee el directorio original; no copia ni transforma sus
+archivos. El manifiesto privado sirve para escoger geometría, texturas,
+frontend, idioma y sectores antes de preparar un pack para Vita.
+
+Para comprobar que la edición instalada usa el cargador de `FrontB.lzc` y que
+`MainMenu.fng` se puede leer desde los bloques JDLZ internos:
+
+```powershell
+$env:NFSMW_GAME_ROOT = 'D:\Pryectos PSVITA\Need for Speed Most Wanted'
+& "$env:NFSMW_PORT_WORK_ROOT\host-debug\nfsmw_original_frontend_probe.exe"
+```
+
+La validación actual produce `MainMenu.fng` con 58 objetos, 21 imágenes, 96
+estados y 256 rutas, y decodifica `MW_LOGO` y `BASEPOLY` por nombre desde los
+BUN globales. El archivo de salida de la sonda queda en
+`$env:NFSMW_PORT_WORK_ROOT\original-index\frontend-probe-final.txt`.

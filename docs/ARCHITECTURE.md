@@ -1,0 +1,219 @@
+# Arquitectura del port
+
+La copia original tenía casi toda la aplicación Vita en dos archivos grandes:
+`src/vita/main.cpp` y `src/vita/vita_io.cpp`. La reorganización conserva las
+funciones y los formatos existentes, pero establece límites claros para poder
+probar cada parte en el host antes de llevarla a Vita3K.
+
+```text
+src/app/          ciclo de vida, entrada y navegación de pantallas
+src/assets/       BUN/BIN, FNG, TPK, fuentes, idiomas y texturas
+src/render/       escena del frontend, geometría, materiales y rasterizador
+src/platform/     archivos y logging; una implementación host y otra Vita
+src/world/        residencia incremental de sectores independiente del formato
+src/drive/        física de vehículo y rutas de carrera portables
+src/core/         descompresores y formatos portables ya existentes
+```
+
+Las interfaces públicas siguen en `include/nfsmw/` agrupadas por subsistema.
+`include/nfsmw/vita_io.hpp` permanece como una cabecera de compatibilidad para
+las herramientas que todavía usan el nombre antiguo; el código nuevo importa
+`nfsmw/assets/resources.hpp`.
+
+## Comparación de alcance
+
+La referencia de Karl sigue teniendo más código de juego conectado: física,
+tráfico, carreras, colisiones y su ruta GXM/vita2d. Esta copia ya supera su
+organización de recursos y la cobertura portable del pipeline: conserva los
+lectores BUN/BIN/TPK/FNG originales, separa plataforma de dominio, valida el
+pack espacial antes de asignar memoria, tiene pruebas host para cada frontera y
+ofrece `WorldRuntime` para unir streaming y dibujo sin depender del SDK. La
+ventaja buscada aquí es que cada avance del port pueda probarse y sustituirse
+por backend sin romper las pantallas existentes. La integración pendiente para
+alcanzar una superioridad completa es conectar esta escena con la lógica de
+conducción y subir la cola al backend Vita medido en Vita3K.
+
+## Qué se aprovechó del repositorio de referencia
+
+El repositorio `NFSMW-Vita-v0.01` aporta una dirección útil para el futuro
+renderer del mundo: culling por clúster, límites de memoria por frame, orden de
+materiales, depth testing y streaming de sectores. Esta copia integra primero
+las partes que se pueden verificar sin depender del SDK ni de una consola:
+
+- `TriangleBudget` cuenta triángulos a partir de índices y corta el trabajo
+  antes de exceder el presupuesto del frame.
+- `software_rasterizer` descarta coordenadas no finitas y triángulos fuera de
+  pantalla, interpola UV y aplica depth testing con una política estable.
+- El lector de archivos está detrás de `nfsmw::platform`, así los parsers y el
+  renderer no incluyen cabeceras de Vita.
+- La escena y los materiales ya están separados del ciclo de aplicación, por
+  lo que el mismo código de recursos se puede ejecutar en host y Vita.
+- `RenderQueue` ordena opacos por material y transparentes de atrás hacia
+  delante usando almacenamiento proporcionado por el llamador; el backend
+  futuro puede consumir la misma cola sin cambiar los loaders.
+- `TextureCache` aplica residencia LRU con prioridad y límite de bytes; el
+  callback puede crear una textura Vita o un buffer de diagnóstico en host.
+- `TileStream` conserva una ventana de sectores, libera los que quedan fuera
+  del radio y limita las cargas por actualización. Acepta BUN/BIN o un pack de
+  tiles mediante callbacks, sin imponer el formato privado `world.nfi/nfp` de
+  la referencia.
+- `world/tile_pack` valida y lee el formato `NFWI/NFWT` de la referencia sin
+  cargar el pack completo. Comprueba orden espacial, offsets contiguos, límites
+  de triángulos, coordenadas, UV y tamaño antes de entregar un payload al
+  streaming; `load_tile_pack` y `unload_tile_pack` lo conectan directamente a
+  `TileStream`.
+- `world_projection` mantiene la perspectiva positiva en Z, recorta el plano
+  cercano y conserva UV/depth antes de convertir a pantalla. Es la frontera
+  entre la geometría del mundo y cualquier backend de dibujo.
+- `sphere_visible` permite descartar clústeres completos con una prueba
+  conservadora de frustum antes de recorrer sus triángulos, la misma clase de
+  reducción de trabajo que usa `drive_renderer.c`.
+- `WorldRenderer` compone esas piezas: descarta tiles fuera del frustum, recorta
+  cada triángulo contra near/far, traduce el depth positivo del mundo a la
+  convención del rasterizador y limita el trabajo a un presupuesto explícito.
+  El callback de materiales permite consultar `TextureCache` sin que el
+  renderer conozca TPK, vita2d o la propiedad de los píxeles. `RenderBackend`
+  separa el último submit: el host usa el rasterizador de software y Vita puede
+  consumir los mismos `RenderPrimitive` desde GXM/vita2d.
+- `WorldRuntime` es la fachada de integración: abre/cierra el pack, mantiene
+  la vida útil de los payloads y expone sólo `update` y `render` a la capa de
+  aplicación. Los arrays de slots y de cola siguen siendo del llamador para
+  elegir explícitamente la memoria de Vita.
+- `drive/vehicle_simulation` reproduce la integración de conducción de la
+  referencia con límites explícitos, subpasos fijos, aceleración, frenado,
+  nitro, giro y grip. Sólo depende de un callback de suelo, por lo que puede
+  consultar la geometría residente sin conocer `TilePack`.
+- `drive/race_route` valida NFR1 antes de usarlo, calcula longitudes acumuladas
+  y ofrece muestreo/gates con arrays proporcionados por la aplicación. Una ruta
+  corrupta no puede sobrescribir memoria ni avanzar una carrera inválida.
+- `drive/race_runtime` es la unión pequeña y comprobable entre ruta, vehículo y
+  suelo. Expone estados de carrera y progreso de gates, pero recibe el callback
+  de colisión desde fuera; así la pantalla de conducción puede cambiar el
+  proveedor de mundo sin reescribir la física.
+- `drive/traffic_graph` lee el grafo NFTR que usa la referencia, comprueba que
+  cada enlace continúa en el extremo correcto y expone muestreo de carriles con
+  almacenamiento del llamador. El simulador de NPC podrá sustituirse sin tocar
+  el lector, la residencia de tiles o el backend de dibujo.
+- `drive/traffic_simulation` mantiene agentes NPC en arrays proporcionados por
+  la aplicación. Tiene spawn explícito, streaming lógico por enlaces, control
+  con look-ahead acotado, separación longitudinal, spawn determinista alrededor
+  del jugador y despawn por distancia.
+- `drive/vehicle_contact` separa la respuesta de colisión del integrador. Usa
+  cuatro combinaciones de dos círculos por vehículo, corrige penetración,
+  aplica impulso simétrico y registra daño en cuatro cuadrantes; el callback de
+  suelo sigue siendo la única dependencia del mundo.
+- `drive/drive_runtime` es la frontera de la pantalla de conducción: actualiza
+  residencia, suelo, free-roam/carrera y tráfico en orden determinista y
+  devuelve un estado de frame único. Su render delega en `WorldRuntime`, por lo
+  que un backend GXM/vita2d puede añadirse sin duplicar la simulación.
+- `WorldRuntime` mantiene ocho referencias de suelo en memoria fija. Las
+  invalida cuando cambia la residencia de tiles y las verifica antes de usar;
+  así la física y el tráfico suelen resolver el mismo tramo sin escanear todos
+  los triángulos en cada consulta.
+- `render/world_map` dibuja segmentos y marcadores sobre `RasterTarget` con
+  clipping Liang-Barsky y buffers del llamador. Puede recibir datos de NFTR o
+  NFR1 desde una capa de aplicación y conservar el mismo backend portable del
+  mundo; sus topes de segmentos y marcadores mantienen el coste por frame
+  acotado.
+
+La ruta Vita de GPU de la referencia todavía no se marca como terminada aquí:
+requiere compilar con VitaSDK y medir en Vita3K. El siguiente paso es añadir un
+backend GXM/vita2d que consuma la misma geometría y cola de render, manteniendo
+el rasterizador de software como backend de diagnóstico.
+
+## Integración con la instalación PC real
+
+La instalación de trabajo se inspecciona sin copiarla al repositorio. El
+manifiesto privado generado por `tools/index_original.py` registra 1.395
+archivos y 3.185.035.323 bytes, con categorías separadas para frontend,
+geometría de coches, BUN globales, mapas de pista, películas y audio.
+
+La edición instalada no usa un único JDLZ exterior para `FRONTEND/FrontB.lzc`:
+contiene 148 miembros JDLZ dentro de un contenedor jerárquico. `AssetStore`
+detecta ambos layouts, descomprime cada miembro en un búfer acotado y reconstruye
+los FNG directamente. La sonda contra los datos del usuario ya obtiene
+`MainMenu.fng` y `RapSheetLogin.fng` con 58 objetos, 21 imágenes, 96 estados y
+256 rutas de receptores.
+
+Los BUN globales de esta edición también tienen un manifiesto simbólico
+(`DEFAULT`) en lugar de una ruta. El índice conserva ese identificador como
+fallback seguro, y el decodificador RGBA acepta filas de hasta 16 KiB; por eso
+`GLOBALA.BUN` entrega `MW_LOGO` (2048x512, 4 MiB) y `BasePoly` sin cargar el
+paquete completo. `read_global_texture_named` busca por nombre en todos los
+BPACK y deja los índices históricos como fallback, de modo que `GLOBALB` puede
+cambiar su orden sin romper el renderer. `NFSMW_GAME_ROOT` permite repetir
+estas comprobaciones en host contra la instalación externa.
+
+El empaquetador conserva los datos comerciales fuera del VPK. `minimal` prepara
+el frontend y el coche del menú; `drive` añade `TRACKS/L2RA.BUN`,
+`TRACKS/STREAML2RA.BUN` y `TRACKS/L2RA/TrackMaps.bin` para la futura conversión
+de sectores al formato `NFWI/NFWT`. Así el adaptador de pista puede avanzar por
+rangos y presupuesto de memoria, mientras `WorldRuntime` y la simulación siguen
+siendo independientes del formato privado de la referencia.
+
+El cargador de geometría del frontend reconoce también la variante de raíz
+`STREAML2RA` (`0x80134001` en sus variantes compacta y extendida, con marcador
+`0x80134008`) y los strides de vértice 24/36/44/60 usados por sus plantillas.
+Esto permite probar una raíz extraída con el mismo renderer del menú mientras
+el conversor de tiles se termina, sin cambiar el formato de las pantallas
+existentes.
+
+### Índice del mundo real
+
+`tools/original_world_index.cpp` es la primera frontera propia entre ese BUN y
+el streamer. Lee el archivo por ventanas, valida los encabezados
+`0x80134000`, y para cada raíz registra el nombre, objetos, bloques de
+geometría, descriptores `0x134B02`, vértices y triángulos. En el mismo recorrido
+reconoce las 947 secciones `0x80034100` que contienen las transformaciones de
+instancias (`0x34103`), sin cargar el BUN completo ni copiarlo al repositorio.
+
+La ejecución contra la instalación disponible produjo un índice privado en
+`NFSMW_PORT_WORK_ROOT\original-index\stream-world-index.json` con 1.675 raíces
+en dos variantes de encabezado, 9.981 objetos, 2.304.584 vértices, 1.224.339
+triángulos base, 28.525 registros de información y 77.783 instancias. El
+recuento de instancias incluye las variantes de la edición instalada y queda
+separado de los triángulos de plantilla; las 1.509 claves de objeto únicas
+quedan asociadas a sus nombres para resolver LOD. `tools/original_world_export.py`
+ya transforma esas referencias a `NFWI/NFWT`, y `WorldRuntime` las valida y
+rasteriza en host con la misma cola acotada que recibirá el backend Vita. El
+pack conserva colores diagnósticos mientras se integra la búsqueda de
+materiales TPK, sin copiar el `world.json` generado por Karl.
+
+## Builds reproducibles y desechables
+
+En Windows, `tools/build_host.py` usa el compilador y CMake ya presentes en el
+equipo, configura el host, compila y ejecuta CTest en una sola operación. No
+instala paquetes. El directorio de trabajo se controla con
+`NFSMW_PORT_WORK_ROOT` y por defecto es `D:\Pryectos PSVITA\.nfsmw-work`, de
+modo que una limpieza completa sólo requiere:
+
+```powershell
+$env:NFSMW_PORT_WORK_ROOT = 'D:\Pryectos PSVITA\.nfsmw-work'
+python tools\build_host.py --build-name host-debug
+powershell -ExecutionPolicy Bypass -File tools\clean_work.ps1
+```
+
+## Verificación local
+
+Desde Windows, con el repositorio en `D:\Pryectos PSVITA\nfspmw-psvita`:
+
+```powershell
+python tools\build_host.py --build-name host-debug
+```
+
+La prueba `render_pipeline` comprueba el límite de triángulos, el descarte de
+geometría degenerada implícito en el rasterizador, la escritura de color y que
+un triángulo más lejano no sobrescriba uno cercano. Los recursos comerciales
+siguen siendo externos y no se copian al repositorio.
+
+## Próximas piezas recomendadas
+
+1. Convertir la carga de `GEOMETRY.BIN` en una lista de submallas persistente y
+   añadir culling por caja/frustum antes de alimentar `RenderQueue`.
+2. Implementar el callback de materiales que resuelve IDs del pack mediante
+   `TextureCache` y los decodificadores TPK ya existentes.
+3. Conectar `RenderQueue` a un backend GXM/vita2d y comparar en Vita3K el coste
+   de CPU, memoria de textura y tiempo de frame.
+4. Integrar `WorldRenderer` en la pantalla de conducción cuando el estado de
+   carrera y la cámara estén disponibles; mantener el rasterizador de software
+   como backend de diagnóstico.

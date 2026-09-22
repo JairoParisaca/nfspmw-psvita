@@ -6,16 +6,24 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(BUILD_VITA "Build the PS Vita executable" OFF)
+set(NFSMW_MENU_VEHICLE "BMWM3GTRE46" CACHE STRING
+    "Vehicle directory used by the original frontend showroom")
+
 if(BUILD_VITA)
     include("${VITASDK}/share/vita.cmake" REQUIRED)
+endif()
+
+include(cmake/Runtime.cmake)
+
+if(BUILD_VITA)
     set(NFSMW_MENU_VEHICLE "BMWM3GTRE46" CACHE STRING
         "Vehicle directory used by the original frontend showroom")
 
     add_executable(nfsmw_vita
         src/vita/main.cpp
-        src/vita/menu_asset_paths.cpp
-        src/vita/vita_io.cpp
-        src/vita/vita_video.cpp
+        src/app/application.cpp
+        src/platform/vita/video.cpp
     )
 
     target_include_directories(nfsmw_vita PRIVATE
@@ -41,6 +49,10 @@ if(BUILD_VITA)
     )
 
     target_link_libraries(nfsmw_vita PRIVATE
+        nfsmw_render
+        nfsmw_world
+        nfsmw_drive
+        nfsmw_drive_runtime
         SceLibKernel_stub
         SceDisplay_stub
         SceCtrl_stub
@@ -67,12 +79,15 @@ if(BUILD_VITA)
         "Output directory for the VPK and external nfsmw/ data")
     set(NFSMW_COPY_MODE "minimal" CACHE STRING
         "External data to package: minimal or all")
-    set_property(CACHE NFSMW_COPY_MODE PROPERTY STRINGS minimal all)
+    set_property(CACHE NFSMW_COPY_MODE PROPERTY STRINGS minimal drive all)
+    set(NFSMW_WORLD_PACK_ROOT "" CACHE PATH
+        "Optional generated NFWI/NFWT world pack to copy to nfsmw/WORLD")
     if(NFSMW_GAME_ROOT)
         add_custom_target(nfsmw_vita_package
             COMMAND ${CMAKE_COMMAND} -E env
                 "NFSMW_COPY_MODE=${NFSMW_COPY_MODE}"
                 "NFSMW_MENU_VEHICLE=${NFSMW_MENU_VEHICLE}"
+                "NFSMW_WORLD_PACK_ROOT=${NFSMW_WORLD_PACK_ROOT}"
                 bash
                 "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_vita.sh"
                 "${NFSMW_GAME_ROOT}"
@@ -85,6 +100,8 @@ if(BUILD_VITA)
         )
     endif()
 else()
+    enable_testing()
+
     add_library(nfsmw_core STATIC
         src/core/asset_formats.cpp
         src/core/bchunk.cpp
@@ -194,4 +211,31 @@ else()
     add_executable(nfsmw_world_assets_probe
         tools/world_assets_probe.cpp
     )
+
+    add_executable(nfsmw_original_world_index
+        tools/original_world_index.cpp
+    )
+
+    add_executable(nfsmw_original_frontend_probe
+        tools/original_frontend_probe.cpp
+    )
+    target_link_libraries(nfsmw_original_frontend_probe PRIVATE nfsmw_assets)
+
+    add_executable(nfsmw_world_pack_probe
+        tools/world_pack_probe.cpp
+    )
+    target_link_libraries(nfsmw_world_pack_probe PRIVATE nfsmw_world nfsmw_platform)
+
+    add_executable(nfsmw_original_world_runtime_smoke
+        tools/original_world_runtime_smoke.cpp
+    )
+    target_link_libraries(nfsmw_original_world_runtime_smoke
+        PRIVATE nfsmw_world nfsmw_drive_runtime)
+
+    add_executable(nfsmw_render_tests
+        tests/render_tests.cpp
+    )
+
+    target_link_libraries(nfsmw_render_tests PRIVATE nfsmw_render nfsmw_world nfsmw_drive nfsmw_drive_runtime)
+    add_test(NAME render_pipeline COMMAND nfsmw_render_tests)
 endif()

@@ -256,8 +256,9 @@ void report_geometry_buffers(const Bytes& data, std::size_t geometry_offset,
                 // not proof, so the first records are printed as floats and
                 // checked for finite position/normal-like values.
                 const std::size_t data_begin = offset + 8u + prefix;
-                for (const std::size_t stride : {12u, 32u, 36u, 40u,
-                                                  48u, 64u}) {
+                for (const std::size_t stride : {12u, 24u, 32u, 36u,
+                                                  40u, 44u, 48u, 60u,
+                                                  64u}) {
                     report_stride_candidate(data, data_begin, payload_bytes,
                                             stride);
                 }
@@ -435,7 +436,21 @@ void analyze_file(const std::string& path) {
 
     if (data.size() >= 0x90u && u32(data, 0u) == kWorldRoot) {
         WorldSummary summary;
-        const std::size_t body = 0xB8u + u32(data, 0xB4u);
+        // Standalone platform BINs place the manifest size at 0xb4 and the
+        // instance tree immediately after it. StreamL2RA roots carry the
+        // same hierarchy behind an eight-byte prefix and put a marker chunk
+        // at the end of the world metadata before the instance group. Accept
+        // both layouts so the probe can inspect an extracted stream sector
+        // without changing the bounded tree walker.
+        const bool stream_root = data.size() >= 0x20u &&
+            u32(data, 0x14u) == 0x80134001u;
+        const std::size_t body = stream_root
+            ? [&]() {
+                  const std::size_t metadata_end =
+                      0x1cu + static_cast<std::size_t>(u32(data, 0x18u));
+                  return metadata_end >= 8u ? metadata_end - 8u : metadata_end;
+              }()
+            : 0xB8u + u32(data, 0xB4u);
         const std::size_t root_end = std::min<std::size_t>(
             data.size(), 8u + u32(data, 4u));
         if (body < root_end) {
@@ -446,7 +461,8 @@ void analyze_file(const std::string& path) {
         count_tags(data, tags);
         std::cout << "format: hierarchical_world_bin\n"
                   << "refs: " << u32(data, 0x2cu)
-                  << " manifest_bytes: " << u32(data, 0xb4u)
+                  << " manifest_bytes: "
+                  << (stream_root ? u32(data, 0x18u) : u32(data, 0xb4u))
                   << " embedded_tpk_offset: 0x" << std::hex << tpk
                   << " tag=0x" << u32(data, tpk) << std::dec << "\n"
                   << "tree: instances=" << summary.instances
