@@ -62,6 +62,12 @@ std::uint32_t read_u32(const std::uint8_t* bytes) {
            (static_cast<std::uint32_t>(bytes[3]) << 24u);
 }
 
+float read_f32(const std::uint8_t* bytes) {
+    float value = 0.0f;
+    std::memcpy(&value, bytes, sizeof(value));
+    return value;
+}
+
 } // namespace
 
 TrafficVehiclePack::TrafficVehiclePack(
@@ -75,6 +81,7 @@ void TrafficVehiclePack::clear() {
     triangle_count_ = 0;
     atlas_width_ = 0;
     atlas_height_ = 0;
+    metadata_ = {};
 }
 
 bool TrafficVehiclePack::load(const char* model_directory) {
@@ -141,6 +148,49 @@ bool TrafficVehiclePack::load(const char* model_directory) {
         atlas_size != kAtlasPixels * 4u) {
         clear();
         return false;
+    }
+    char metadata_path[320]{};
+    if (!join_path(model_directory, "car.nfa", metadata_path,
+                   sizeof(metadata_path))) {
+        clear();
+        return false;
+    }
+    const platform::FileHandle metadata_file = platform::open_file(
+        metadata_path, platform::ReadOnly, 0);
+    if (metadata_file >= 0) {
+        platform::close_file(metadata_file);
+        constexpr std::size_t kMetadataHeader = 12;
+        constexpr std::size_t kMetadataFloats = 15;
+        constexpr std::size_t kMetadataBytes =
+            kMetadataHeader + kMetadataFloats * sizeof(float) + 6000u;
+        alignas(16) static std::uint8_t metadata_bytes[kMetadataBytes];
+        std::size_t metadata_size = 0;
+        if (!read_file(metadata_path, metadata_bytes, sizeof(metadata_bytes),
+                       metadata_size) || metadata_size <
+                       kMetadataHeader + kMetadataFloats * sizeof(float) ||
+            std::memcmp(metadata_bytes, "NFAW", 4) != 0 ||
+            read_u32(metadata_bytes + 4) != 1u ||
+            read_u32(metadata_bytes + 8) != count) {
+            clear();
+            return false;
+        }
+        for (unsigned index = 0; index < 12u; ++index) {
+            metadata_.wheel_pivots[index] = read_f32(
+                metadata_bytes + kMetadataHeader + index * sizeof(float));
+            if (!std::isfinite(metadata_.wheel_pivots[index]) ||
+                std::fabs(metadata_.wheel_pivots[index]) > 100000.0f) {
+                clear();
+                return false;
+            }
+        }
+        metadata_.wheel_radius = read_f32(
+            metadata_bytes + kMetadataHeader + 12u * sizeof(float));
+        if (!std::isfinite(metadata_.wheel_radius) ||
+            metadata_.wheel_radius < 0.0f ||
+            metadata_.wheel_radius > 1000.0f) {
+            clear();
+            return false;
+        }
     }
     triangle_count_ = count;
     atlas_width_ = kAtlasWidth;

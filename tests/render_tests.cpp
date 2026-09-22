@@ -783,6 +783,18 @@ void test_traffic_vehicle_pack() {
         write_binary(mesh, static_cast<std::uint32_t>(1));
         mesh.write(reinterpret_cast<const char*>(&source), sizeof(source));
     }
+    {
+        std::ofstream metadata(root / "car.nfa", std::ios::binary);
+        metadata.write("NFAW", 4);
+        write_binary(metadata, static_cast<std::uint32_t>(1));
+        write_binary(metadata, static_cast<std::uint32_t>(1));
+        float values[15]{};
+        values[0] = 0.72f;
+        values[1] = 1.35f;
+        values[2] = 0.36f;
+        values[12] = 0.3022f;
+        metadata.write(reinterpret_cast<const char*>(values), sizeof(values));
+    }
     std::vector<std::uint32_t> atlas(512u * 512u, 0xff405060u);
     {
         std::ofstream texture(root / "car.rgba", std::ios::binary);
@@ -798,6 +810,8 @@ void test_traffic_vehicle_pack() {
     assert(pack.loaded() && pack.triangle_count() == 1);
     assert(pack.triangles()[0].color == source.color);
     assert(pack.atlas_width() == 512u && pack.atlas_height() == 512u);
+    assert(std::fabs(pack.metadata().wheel_pivots[0] - 0.72f) < 0.0001f);
+    assert(std::fabs(pack.metadata().wheel_radius - 0.3022f) < 0.0001f);
 
     {
         std::ofstream invalid(root / "car.nfc", std::ios::binary);

@@ -18,6 +18,11 @@ struct TrafficVehicleTriangle {
 static_assert(sizeof(TrafficVehicleTriangle) == 64,
               "NFCT triangle must remain a 64-byte record");
 
+struct TrafficVehicleMetadata {
+    float wheel_pivots[12]{};
+    float wheel_radius = 0.0f;
+};
+
 class TrafficVehiclePack {
 public:
     TrafficVehiclePack(TrafficVehicleTriangle* triangles,
@@ -39,6 +44,7 @@ public:
     const std::uint32_t* atlas_pixels() const { return atlas_pixels_; }
     unsigned atlas_width() const { return atlas_width_; }
     unsigned atlas_height() const { return atlas_height_; }
+    const TrafficVehicleMetadata& metadata() const { return metadata_; }
 
 private:
     TrafficVehicleTriangle* triangles_ = nullptr;
@@ -48,6 +54,7 @@ private:
     std::size_t triangle_count_ = 0;
     unsigned atlas_width_ = 0;
     unsigned atlas_height_ = 0;
+    TrafficVehicleMetadata metadata_{};
     bool loaded_ = false;
 };
 
