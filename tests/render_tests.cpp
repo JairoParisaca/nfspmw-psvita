@@ -144,6 +144,11 @@ struct BackendContext {
     unsigned submitted = 0;
 };
 
+struct BatchBackendContext {
+    unsigned batches = 0;
+    unsigned primitives = 0;
+};
+
 bool submit_backend(void* raw,
                     const nfsmw::render::RenderPrimitive& primitive) {
     auto* context = static_cast<BackendContext*>(raw);
@@ -152,6 +157,23 @@ bool submit_backend(void* raw,
     }
     ++context->submitted;
     return true;
+}
+
+std::size_t submit_batch_backend(
+    void* raw, const nfsmw::render::RenderPrimitive* primitives,
+    std::size_t count) {
+    auto* context = static_cast<BatchBackendContext*>(raw);
+    if (context == nullptr || primitives == nullptr || count == 0) {
+        return 0;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!std::isfinite(primitives[i].depth)) {
+            return 0;
+        }
+    }
+    ++context->batches;
+    context->primitives += static_cast<unsigned>(count);
+    return count;
 }
 
 bool load_texture(void* raw, std::uint32_t id, std::size_t,
@@ -327,6 +349,15 @@ void test_world_renderer() {
     assert(backend_stats.valid && backend_stats.queued_triangles == 1 &&
            backend_stats.drawn_triangles == 1 &&
            backend_context.submitted == 1);
+
+    BatchBackendContext batch_context;
+    const nfsmw::render::RenderBackend batch_backend{
+        nullptr, &batch_context, submit_batch_backend};
+    const nfsmw::render::WorldRenderStats batch_stats = renderer.render(
+        {pixels.data(), depth.data(), width, height, width}, &slot, 1,
+        camera, nullptr, nullptr, batch_backend);
+    assert(batch_stats.valid && batch_stats.drawn_triangles == 1 &&
+           batch_context.batches == 1 && batch_context.primitives == 1);
 
     projection.far_plane = 2.0f;
     const nfsmw::render::WorldCamera clipped_camera{0.0f, -4.0f, 0.0f,

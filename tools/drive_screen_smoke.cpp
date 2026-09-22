@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
         1.0f / 60.0f);
     const nfsmw::render::WorldRenderStats render = screen.render();
     const nfsmw::drive::VehicleState* player = screen.player();
+    const nfsmw::app::DriveFrameTelemetry& telemetry = screen.telemetry();
     std::size_t non_sky = 0;
     for (const std::uint32_t pixel : pixels) {
         if (pixel != 0xff596b79u) {
@@ -39,5 +40,10 @@ int main(int argc, char** argv) {
         render.queued_triangles, render.drawn_triangles,
         screen.texture_hits(), screen.texture_misses(),
         non_sky, player != nullptr ? 1u : 0u);
+    std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
+                "texture_bytes=%zu\n",
+                static_cast<unsigned long long>(telemetry.frame_index),
+                telemetry.resident_tiles, telemetry.resident_tile_bytes,
+                telemetry.resident_textures, telemetry.resident_texture_bytes);
     return player != nullptr && render.valid ? 0 : 1;
 }

@@ -11,6 +11,13 @@ bool finite_camera(const WorldCamera& camera) {
            std::isfinite(camera.pitch);
 }
 
+bool same_batch(const RenderPrimitive& left, const RenderPrimitive& right) {
+    return left.pass == right.pass && left.material == right.material &&
+           left.texture.pixels == right.texture.pixels &&
+           left.texture.width == right.texture.width &&
+           left.texture.height == right.texture.height;
+}
+
 } // namespace
 
 WorldRenderer::WorldRenderer(RenderPrimitive* queue_storage,
@@ -179,14 +186,30 @@ WorldRenderStats WorldRenderer::render(
         process(tile->road, tile->info.road_count, nullptr);
     }
     queue_.sort();
-    for (std::size_t i = 0; i < queue_.size(); ++i) {
-        const RenderPrimitive& primitive = queue_.data()[i];
-        const bool drawn = backend.submit != nullptr
-            ? backend.submit(backend.context, primitive)
-            : rasterize_triangle(target, primitive.vertices, primitive.color,
-                                 primitive.texture);
-        if (drawn) {
-            ++stats.drawn_triangles;
+    if (backend.submit_batch != nullptr) {
+        std::size_t first = 0;
+        while (first < queue_.size()) {
+            std::size_t end = first + 1;
+            while (end < queue_.size() &&
+                   same_batch(queue_.data()[first], queue_.data()[end])) {
+                ++end;
+            }
+            const std::size_t requested = end - first;
+            const std::size_t submitted = backend.submit_batch(
+                backend.context, queue_.data() + first, requested);
+            stats.drawn_triangles += submitted > requested ? requested : submitted;
+            first = end;
+        }
+    } else {
+        for (std::size_t i = 0; i < queue_.size(); ++i) {
+            const RenderPrimitive& primitive = queue_.data()[i];
+            const bool drawn = backend.submit != nullptr
+                ? backend.submit(backend.context, primitive)
+                : rasterize_triangle(target, primitive.vertices, primitive.color,
+                                     primitive.texture);
+            if (drawn) {
+                ++stats.drawn_triangles;
+            }
         }
     }
     stats.dropped_triangles = queue_.dropped();

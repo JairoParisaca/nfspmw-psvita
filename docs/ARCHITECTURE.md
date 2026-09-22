@@ -74,7 +74,9 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   El callback de materiales permite consultar `TextureCache` sin que el
   renderer conozca TPK, vita2d o la propiedad de los píxeles. `RenderBackend`
   separa el último submit: el host usa el rasterizador de software y Vita puede
-  consumir los mismos `RenderPrimitive` desde GXM/vita2d.
+  consumir los mismos `RenderPrimitive` desde GXM/vita2d. `submit_batch` añade
+  una ruta opcional para enviar spans contiguos del mismo material y textura,
+  evitando una reserva GPU por triángulo.
 - `WorldRuntime` es la fachada de integración: abre/cierra el pack, mantiene
   la vida útil de los payloads y expone sólo `update` y `render` a la capa de
   aplicación. Los arrays de slots y de cola siguen siendo del llamador para
@@ -125,7 +127,10 @@ Vita resuelve `WORLD/world.nfi` y el atlas opcional, selecciona una celda con
 carretera para el arranque, traduce `SceCtrlData` a `VehicleInput` y actualiza
 y dibuja el mundo en el framebuffer. Sus pools son estáticos y acotados;
 `open_at` permite probar la misma integración con un pack generado desde el
-host.
+host. `DriveFrameTelemetry` conserva por frame el estado de simulación,
+residencia de tiles/texturas, triángulos enviados y aciertos/fallos de caché;
+la aplicación lo registra cada 60 frames para medir Vita3K con la misma
+instrumentación que el smoke host.
 
 La ruta Vita de GPU de la referencia todavía no se marca como terminada aquí:
 requiere compilar con VitaSDK y medir en Vita3K. El siguiente paso es añadir un

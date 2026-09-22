@@ -611,8 +611,9 @@ $textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compres
 ```
 
 La prueba abre la celda con carretera, avanza un frame fijo y confirma que el
-framebuffer recibe geometría; los contadores de texturas muestran además el
-efecto del presupuesto LRU de 16 MiB.
+framebuffer recibe geometría. También imprime `DriveFrameTelemetry`, con
+tiles, bytes residentes, texturas y el efecto del presupuesto LRU de 16 MiB;
+la misma telemetría se registra cada 60 frames en Vita.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:

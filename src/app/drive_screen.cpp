@@ -248,6 +248,7 @@ void DriveScreen::close() {
     world_scene.close();
     std::memset(world_root_, 0, sizeof(world_root_));
     std::memset(texture_root_, 0, sizeof(texture_root_));
+    telemetry_ = {};
 }
 
 drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
@@ -257,6 +258,7 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     }
     const drive::DriveFrameResult result = drive_scene.update(
         input, dt, current_tile(), false);
+    telemetry_.simulation = result;
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -320,6 +322,27 @@ render::WorldRenderStats DriveScreen::render() {
     render::RasterTarget target{pixels_, depth_buffer, width_, height_, pitch_};
     const render::WorldRenderStats stats = drive_scene.render(
         target, make_camera());
+    ++telemetry_.frame_index;
+    telemetry_.render = stats;
+    telemetry_.resident_tiles = world_scene.runtime().stream().resident_count();
+    telemetry_.resident_tile_bytes = world_scene.runtime().stream().resident_bytes();
+    telemetry_.resident_textures = world_scene.textures().resident_count();
+    telemetry_.resident_texture_bytes = world_scene.textures().resident_bytes();
+    telemetry_.texture_hits = world_scene.textures().lookup_hits();
+    telemetry_.texture_misses = world_scene.textures().lookup_misses();
+    if (telemetry_.frame_index % 60u == 0u) {
+        platform::log(
+            "[nfsmw-drive] frame=%u tiles=%u tile_bytes=%u input=%u "
+            "queued=%u drawn=%u textures=%u/%u\n",
+            static_cast<unsigned>(telemetry_.frame_index),
+            static_cast<unsigned>(telemetry_.resident_tiles),
+            static_cast<unsigned>(telemetry_.resident_tile_bytes),
+            static_cast<unsigned>(stats.input_triangles),
+            static_cast<unsigned>(stats.queued_triangles),
+            static_cast<unsigned>(stats.drawn_triangles),
+            static_cast<unsigned>(telemetry_.texture_hits),
+            static_cast<unsigned>(telemetry_.texture_misses));
+    }
     // A small fixed reticle makes the first Vita3K integration unmistakable
     // even when the selected spawn tile has no visible scenery in its near
     // plane. It uses no frontend assets and costs four framebuffer writes.

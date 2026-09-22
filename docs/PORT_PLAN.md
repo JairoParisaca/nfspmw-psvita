@@ -119,8 +119,12 @@ presupuesto de memoria por tile separado para Vita3K.
   y al backend GXM/vita2d.
 - El culling por esfera, clipping near/far y `TriangleBudget` ya se aplican
   antes de alimentar `RenderQueue`; falta medir su coste en el backend Vita.
-- Conectar `WorldScene` al ciclo de pantalla de conducción y sustituir el
-  backend de software por un adaptador GXM/vita2d medido en Vita3K.
+- `RenderBackend::submit_batch` ya permite que un adaptador GXM/vita2d consuma
+  spans contiguos por material, y `DriveFrameTelemetry` conserva los contadores
+  de cada frame para comparar CPU, residencia y caché en Vita3K.
+- Conectar `WorldScene` al ciclo de pantalla de conducción ya está cubierto por
+  `DriveScreen`; queda sustituir el backend de software por el adaptador
+  GXM/vita2d y medirlo en Vita3K.
 
 ### 5. Conducción, carrera y tráfico
 

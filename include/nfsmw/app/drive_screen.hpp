@@ -9,6 +9,18 @@
 
 namespace nfsmw::app {
 
+struct DriveFrameTelemetry {
+    std::uint64_t frame_index = 0;
+    drive::DriveFrameResult simulation{};
+    render::WorldRenderStats render{};
+    std::size_t resident_tiles = 0;
+    std::size_t resident_tile_bytes = 0;
+    std::size_t resident_textures = 0;
+    std::size_t resident_texture_bytes = 0;
+    std::size_t texture_hits = 0;
+    std::size_t texture_misses = 0;
+};
+
 // Vita-facing composition for the first playable drive screen. The class
 // owns no large buffers: the implementation keeps the bounded world, queue,
 // texture and depth pools in the Vita data segment and hands their addresses
@@ -38,6 +50,7 @@ public:
     const drive::VehicleState* player() const;
     std::size_t texture_hits() const;
     std::size_t texture_misses() const;
+    const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
     const char* texture_root() const { return texture_root_; }
 
@@ -55,6 +68,7 @@ private:
     unsigned pitch_ = 0;
     char world_root_[256]{};
     char texture_root_[256]{};
+    DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };
 
