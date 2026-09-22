@@ -506,8 +506,10 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
         file.write(struct.pack("<4sII", b"NFCT", 1, len(triangles)))
         for triangle in triangles:
             file.write(struct.pack("<15fI", *triangle))
-    radius = max(math.hypot(point[0], point[2])
-                 for tri in wheel["triangles"] for point in tri)
+    mesh_radius = max(math.hypot(point[0], point[2])
+                      for tri in wheel["triangles"] for point in tri)
+    radius = (tire_offsets[0][3] if tire_offsets is not None
+              else mesh_radius)
     with (output / "car.nfa").open("wb") as file:
         file.write(struct.pack("<4sII15f", b"NFAW", 1, len(triangles),
                                *pivots, radius, 0.0, 0.0))
@@ -516,6 +518,7 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
     report = {"schema": "nfsmw-traffic-model/v1", "source": model,
               "lod": lod, "triangles": len(triangles), "materials": len(used),
               "atlas": [atlas_size, atlas_size], "wheel_radius": radius,
+              "mesh_wheel_radius": mesh_radius,
               "original_tire_offsets": tire_offsets,
               "limitations": ["opaque glass approximation",
                               "procedural brake lamps are used until the original traffic-light material is mapped",
