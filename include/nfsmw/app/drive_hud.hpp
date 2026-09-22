@@ -5,6 +5,7 @@
 #include "nfsmw/render/software_rasterizer.hpp"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace nfsmw::app {
 
