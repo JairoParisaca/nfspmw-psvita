@@ -156,7 +156,9 @@ presupuesto de memoria por tile separado para Vita3K.
   conserva el billboard cuando el pack no está disponible. El lector valida
   también que las posiciones y UV sean finitas y estén dentro de límites antes
   de entregarlas al proyector; el spawn prefiere carriles delante del jugador
-  y mantiene un fallback determinista si el grafo no ofrece uno.
+  y mantiene un fallback determinista si el grafo no ofrece uno. La metadata
+  NFAW ya expone pivotes y radio de rueda para la siguiente iteración de
+  animación, sin obligar a cargarla cuando no existe.
 - Resolver las rutas de eventos originales con el mismo ciclo de actualización
   fijo.
 - Añadir luces de freno, animación de ruedas y colisiones visuales al tráfico

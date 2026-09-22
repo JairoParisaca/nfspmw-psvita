@@ -110,7 +110,8 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   dejando el billboard como fallback si el pack opcional no está instalado.
   El loader rechaza geometría no finita o fuera de rango antes de tocar la
   cola de render; el spawn de tráfico prioriza la mitad frontal de la cámara
-  sin perder el fallback determinista del grafo.
+  sin perder el fallback determinista del grafo. Si existe `car.nfa`, también
+  valida y conserva pivotes y radio de rueda para animación posterior.
 - `drive/vehicle_contact` separa la respuesta de colisión del integrador. Usa
   cuatro combinaciones de dos círculos por vehículo, corrige penetración,
   aplica impulso simétrico y registra daño en cuatro cuadrantes; el callback de
