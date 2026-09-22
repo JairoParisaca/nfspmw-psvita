@@ -123,14 +123,17 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   acotado.
 
 `nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race. En
-Vita resuelve `WORLD/world.nfi` y el atlas opcional, selecciona una celda con
-carretera para el arranque, traduce `SceCtrlData` a `VehicleInput` y actualiza
-y dibuja el mundo en el framebuffer. Sus pools son estáticos y acotados;
-`open_at` permite probar la misma integración con un pack generado desde el
-host. `DriveFrameTelemetry` conserva por frame el estado de simulación,
-residencia de tiles/texturas, triángulos enviados y aciertos/fallos de caché;
-la aplicación lo registra cada 60 frames para medir Vita3K con la misma
-instrumentación que el smoke host.
+Vita resuelve `WORLD/world.nfi`, el atlas opcional y `WORLD/traffic.nft`,
+selecciona una celda con carretera para el arranque, traduce `SceCtrlData` a
+`VehicleInput` y actualiza y dibuja el mundo en el framebuffer. Sus pools son
+estáticos y acotados; `open_at` permite probar la misma integración con un
+pack generado desde el host. `TrafficGraph` conserva como máximo 65.536
+segmentos y `TrafficSimulation` crea hasta ocho agentes deterministas cuando
+el grafo opcional está disponible. `DriveFrameTelemetry` conserva por frame
+el estado de simulación, el tráfico activo, la residencia de tiles/texturas,
+los triángulos enviados y los aciertos/fallos de caché; la aplicación lo
+registra cada 60 frames para medir Vita3K con la misma instrumentación que el
+smoke host.
 
 La ruta Vita de GPU de la referencia todavía no se marca como terminada aquí:
 requiere compilar con VitaSDK y medir en Vita3K. El siguiente paso es añadir un

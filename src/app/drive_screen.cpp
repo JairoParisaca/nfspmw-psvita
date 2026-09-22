@@ -15,6 +15,8 @@ constexpr unsigned kTileSlots = 25;
 constexpr unsigned kRenderQueueCapacity = 24000;
 constexpr unsigned kTextureEntries = 256;
 constexpr std::size_t kTextureBytes = 16u * 1024u * 1024u;
+constexpr unsigned kTrafficRoadCapacity = 65536;
+constexpr unsigned kTrafficAgentCapacity = 32;
 constexpr unsigned kScreenWidth = 960;
 constexpr unsigned kScreenHeight = 544;
 
@@ -26,6 +28,12 @@ alignas(64) world::TileSlot tile_slots[kTileSlots];
 alignas(64) render::RenderPrimitive render_queue[kRenderQueueCapacity];
 alignas(64) render::TextureCacheEntry texture_entries[kTextureEntries];
 alignas(64) float depth_buffer[kScreenWidth * kScreenHeight];
+alignas(64) drive::TrafficRoad traffic_roads[kTrafficRoadCapacity];
+alignas(16) drive::TrafficAgent traffic_agents[kTrafficAgentCapacity];
+alignas(16) drive::TrafficGraph traffic_graph(traffic_roads,
+                                                kTrafficRoadCapacity);
+alignas(16) drive::TrafficSimulation traffic_simulation(
+    traffic_agents, kTrafficAgentCapacity, &traffic_graph);
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -39,7 +47,8 @@ alignas(64) world::WorldScene world_scene(
         return config;
     }());
 
-alignas(16) drive::DriveScene drive_scene(&world_scene);
+alignas(16) drive::DriveScene drive_scene(&world_scene, nullptr,
+                                          &traffic_simulation);
 
 bool path_directory(const char* file_path, char* directory,
                     std::size_t capacity) {
@@ -63,10 +72,56 @@ bool path_directory(const char* file_path, char* directory,
     return true;
 }
 
+bool path_file_exists(const char* file_path) {
+    if (file_path == nullptr || file_path[0] == '\0') {
+        return false;
+    }
+    const platform::FileHandle file = platform::open_file(
+        file_path, platform::ReadOnly, 0);
+    if (file < 0) {
+        return false;
+    }
+    platform::close_file(file);
+    return true;
+}
+
+bool join_path(const char* directory, const char* name, char* output,
+               std::size_t capacity) {
+    if (directory == nullptr || name == nullptr || output == nullptr ||
+        capacity == 0) {
+        return false;
+    }
+    const int written = std::snprintf(output, capacity, "%s/%s", directory,
+                                      name);
+    return written > 0 && static_cast<std::size_t>(written) < capacity;
+}
+
 float triangle_center(const world::TilePackTriangle& triangle,
                       unsigned axis) {
     return (triangle.position[axis] + triangle.position[axis + 3u] +
             triangle.position[axis + 6u]) / 3.0f;
+}
+
+bool project_world_point(const render::WorldCamera& camera,
+                         const float (&world)[3],
+                         render::ScreenVertex& projected) {
+    const float cosine_yaw = std::cos(camera.yaw);
+    const float sine_yaw = std::sin(camera.yaw);
+    const float cosine_pitch = std::cos(camera.pitch);
+    const float sine_pitch = std::sin(camera.pitch);
+    const float dx = world[0] - camera.x;
+    const float dy = world[1] - camera.y;
+    const float dz = world[2] - camera.z;
+    render::CameraVertex view{};
+    view.x = dx * cosine_yaw - dy * sine_yaw;
+    const float forward = dx * sine_yaw + dy * cosine_yaw;
+    view.y = dz * cosine_pitch - forward * sine_pitch;
+    view.z = forward * cosine_pitch + dz * sine_pitch;
+    if (!render::project_vertex(view, camera.projection, projected)) {
+        return false;
+    }
+    projected.depth = 1.0f / view.z;
+    return std::isfinite(projected.depth);
 }
 
 } // namespace
@@ -94,6 +149,17 @@ bool DriveScreen::resolve_world_roots() {
         platform::log("[nfsmw-drive] texture atlas: %s\n", texture_root_);
     } else {
         platform::log("[nfsmw-drive] texture atlas absent; using material colors\n");
+    }
+    traffic_path_[0] = '\0';
+    char resolved_traffic[sizeof(traffic_path_)]{};
+    if (assets::resolve_data_path("WORLD/traffic.nft", resolved_traffic,
+                                  sizeof(resolved_traffic)) &&
+        path_file_exists(resolved_traffic)) {
+        std::snprintf(traffic_path_, sizeof(traffic_path_), "%s",
+                      resolved_traffic);
+        platform::log("[nfsmw-drive] traffic graph: %s\n", traffic_path_);
+    } else {
+        platform::log("[nfsmw-drive] traffic graph absent; free roam only\n");
     }
     return true;
 }
@@ -168,13 +234,17 @@ bool DriveScreen::open() {
     // that reset.
     char resolved_world[sizeof(world_root_)]{};
     char resolved_texture[sizeof(texture_root_)]{};
+    char resolved_traffic[sizeof(traffic_path_)]{};
     std::memcpy(resolved_world, world_root_, sizeof(resolved_world));
     std::memcpy(resolved_texture, texture_root_, sizeof(resolved_texture));
+    std::memcpy(resolved_traffic, traffic_path_, sizeof(resolved_traffic));
     return open_at(resolved_world, resolved_texture[0] != '\0'
-        ? resolved_texture : nullptr);
+        ? resolved_texture : nullptr,
+        resolved_traffic[0] != '\0' ? resolved_traffic : nullptr);
 }
 
-bool DriveScreen::open_at(const char* world_root, const char* texture_root) {
+bool DriveScreen::open_at(const char* world_root, const char* texture_root,
+                          const char* traffic_path) {
     close();
     if (pixels_ == nullptr || width_ == 0 || height_ == 0 ||
         pitch_ < width_ || width_ > kScreenWidth || height_ > kScreenHeight ||
@@ -185,11 +255,23 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root) {
         world_root_, sizeof(world_root_), "%s", world_root);
     const int texture_length = texture_root == nullptr ? 0 : std::snprintf(
         texture_root_, sizeof(texture_root_), "%s", texture_root);
+    const int traffic_length = traffic_path == nullptr ? 0 : std::snprintf(
+        traffic_path_, sizeof(traffic_path_), "%s", traffic_path);
     if (world_length <= 0 || static_cast<std::size_t>(world_length) >=
             sizeof(world_root_) || texture_length < 0 ||
-        static_cast<std::size_t>(texture_length) >= sizeof(texture_root_)) {
+        static_cast<std::size_t>(texture_length) >= sizeof(texture_root_) ||
+        traffic_length < 0 ||
+        static_cast<std::size_t>(traffic_length) >= sizeof(traffic_path_)) {
         close();
         return false;
+    }
+    if (traffic_path_[0] == '\0') {
+        char candidate[sizeof(traffic_path_)]{};
+        if (join_path(world_root_, "traffic.nft", candidate,
+                      sizeof(candidate)) && path_file_exists(candidate)) {
+            std::snprintf(traffic_path_, sizeof(traffic_path_), "%s",
+                          candidate);
+        }
     }
     if (!world_scene.open(world_root_, texture_root)) {
         platform::log("[nfsmw-drive] world pack could not be opened: %s\n",
@@ -226,6 +308,41 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root) {
         world_scene.close();
         return false;
     }
+    traffic_graph.clear();
+    if (traffic_path_[0] != '\0' && traffic_graph.load(traffic_path_)) {
+        std::uint32_t seed = 0x4e46534du;
+        const drive::VehicleState* player_state = drive_scene.runtime().player();
+        unsigned spawned = 0;
+        if (player_state != nullptr) {
+            for (unsigned model = 0; model < kTrafficAgentCapacity; ++model) {
+                if (traffic_simulation.spawn_auto(
+                        *player_state, seed, {}, model,
+                        world::WorldRuntime::ground_query, &world_scene.runtime())) {
+                    ++spawned;
+                }
+                if (spawned == 8u) {
+                    break;
+                }
+            }
+        }
+        platform::log("[nfsmw-drive] traffic roads=%u agents=%u\n",
+                      static_cast<unsigned>(traffic_graph.road_count()),
+                      spawned);
+        if (spawned != 0u) {
+            const drive::TrafficAgent* first_agent = traffic_simulation.agent(0);
+            if (first_agent != nullptr && first_agent->active) {
+                platform::log("[nfsmw-drive] traffic_agent0=(%.2f,%.2f,%.2f) "
+                              "road=%u amount=%.3f\n",
+                              first_agent->vehicle.position.x,
+                              first_agent->vehicle.position.y,
+                              first_agent->vehicle.position.z,
+                              static_cast<unsigned>(first_agent->road_index),
+                              first_agent->road_amount);
+            }
+        }
+    } else {
+        traffic_graph.clear();
+    }
     float spawn_ground = 0.0f;
     const bool spawn_grounded = world_scene.ground(
         initial.position.x, initial.position.y, initial.position.z,
@@ -248,6 +365,8 @@ void DriveScreen::close() {
     world_scene.close();
     std::memset(world_root_, 0, sizeof(world_root_));
     std::memset(texture_root_, 0, sizeof(texture_root_));
+    std::memset(traffic_path_, 0, sizeof(traffic_path_));
+    traffic_graph.clear();
     telemetry_ = {};
 }
 
@@ -275,6 +394,12 @@ std::size_t DriveScreen::texture_hits() const {
 
 std::size_t DriveScreen::texture_misses() const {
     return world_scene.textures().lookup_misses();
+}
+
+bool DriveScreen::traffic_loaded() const { return traffic_graph.loaded(); }
+
+std::size_t DriveScreen::traffic_roads() const {
+    return traffic_graph.road_count();
 }
 
 render::WorldCamera DriveScreen::make_camera() const {
@@ -314,14 +439,16 @@ void DriveScreen::clear_target() {
     }
 }
 
-render::WorldRenderStats DriveScreen::render() {
+render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     if (!open_) {
         return {};
     }
     clear_target();
     render::RasterTarget target{pixels_, depth_buffer, width_, height_, pitch_};
-    const render::WorldRenderStats stats = drive_scene.render(
-        target, make_camera());
+    const render::WorldCamera camera = make_camera();
+    render::WorldRenderStats stats = drive_scene.render(target, camera, backend);
+    const std::size_t traffic_drawn = render_traffic(target, camera, backend);
+    stats.drawn_triangles += traffic_drawn;
     ++telemetry_.frame_index;
     telemetry_.render = stats;
     telemetry_.resident_tiles = world_scene.runtime().stream().resident_count();
@@ -330,16 +457,19 @@ render::WorldRenderStats DriveScreen::render() {
     telemetry_.resident_texture_bytes = world_scene.textures().resident_bytes();
     telemetry_.texture_hits = world_scene.textures().lookup_hits();
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
+    telemetry_.traffic_drawn_triangles = traffic_drawn;
     if (telemetry_.frame_index % 60u == 0u) {
         platform::log(
             "[nfsmw-drive] frame=%u tiles=%u tile_bytes=%u input=%u "
-            "queued=%u drawn=%u textures=%u/%u\n",
+            "queued=%u drawn=%u traffic=%u traffic_drawn=%u textures=%u/%u\n",
             static_cast<unsigned>(telemetry_.frame_index),
             static_cast<unsigned>(telemetry_.resident_tiles),
             static_cast<unsigned>(telemetry_.resident_tile_bytes),
             static_cast<unsigned>(stats.input_triangles),
             static_cast<unsigned>(stats.queued_triangles),
             static_cast<unsigned>(stats.drawn_triangles),
+            static_cast<unsigned>(telemetry_.simulation.traffic_count),
+            static_cast<unsigned>(telemetry_.traffic_drawn_triangles),
             static_cast<unsigned>(telemetry_.texture_hits),
             static_cast<unsigned>(telemetry_.texture_misses));
     }
@@ -352,6 +482,75 @@ render::WorldRenderStats DriveScreen::render() {
         pixels_[static_cast<std::size_t>(cy) * pitch_ + cx] = 0xffffffffu;
     }
     return stats;
+}
+
+std::size_t DriveScreen::render_traffic(
+    render::RasterTarget target, const render::WorldCamera& camera,
+    render::RenderBackend backend) {
+    if (!traffic_graph.loaded()) {
+        return 0;
+    }
+    std::size_t drawn = 0;
+    for (unsigned index = 0; index < kTrafficAgentCapacity; ++index) {
+        const drive::TrafficAgent* agent = traffic_simulation.agent(index);
+        if (agent == nullptr || !agent->active) {
+            continue;
+        }
+        const float forward_x = std::sin(agent->vehicle.yaw);
+        const float forward_y = std::cos(agent->vehicle.yaw);
+        const float side_x = forward_y;
+        const float side_y = -forward_x;
+        constexpr float half_width = 0.75f;
+        constexpr float half_length = 1.8f;
+        constexpr float body_height = 0.45f;
+        const float cx = agent->vehicle.position.x;
+        const float cy = agent->vehicle.position.y;
+        const float cz = agent->vehicle.position.z + body_height;
+        const float points[4][3] = {
+            {cx + forward_x * half_length + side_x * half_width,
+             cy + forward_y * half_length + side_y * half_width, cz},
+            {cx + forward_x * half_length - side_x * half_width,
+             cy + forward_y * half_length - side_y * half_width, cz},
+            {cx - forward_x * half_length - side_x * half_width,
+             cy - forward_y * half_length - side_y * half_width, cz},
+            {cx - forward_x * half_length + side_x * half_width,
+             cy - forward_y * half_length + side_y * half_width, cz},
+        };
+        render::ScreenVertex projected[4]{};
+        bool visible = true;
+        for (unsigned vertex = 0; vertex < 4; ++vertex) {
+            visible = visible && project_world_point(
+                camera, points[vertex], projected[vertex]);
+        }
+        if (!visible) {
+            continue;
+        }
+        const std::uint32_t colors[] = {
+            0xff3030e0u, 0xff30a030u, 0xffb03030u};
+        const std::uint32_t color = colors[agent->model % 3u];
+        const render::ScreenVertex triangles[2][3] = {
+            {projected[0], projected[1], projected[2]},
+            {projected[0], projected[2], projected[3]}};
+        for (const auto& vertices : triangles) {
+            render::RenderPrimitive primitive{};
+            primitive.vertices[0] = vertices[0];
+            primitive.vertices[1] = vertices[1];
+            primitive.vertices[2] = vertices[2];
+            primitive.color = color;
+            primitive.material = 0;
+            primitive.depth = (vertices[0].depth + vertices[1].depth +
+                               vertices[2].depth) / 3.0f;
+            if (backend.submit != nullptr) {
+                if (backend.submit(backend.context, primitive)) {
+                    ++drawn;
+                }
+            } else if (render::rasterize_triangle(
+                           target, primitive.vertices, primitive.color)) {
+                ++drawn;
+            }
+        }
+    }
+    return drawn;
 }
 
 } // namespace nfsmw::app

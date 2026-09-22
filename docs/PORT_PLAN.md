@@ -138,10 +138,14 @@ presupuesto de memoria por tile separado para Vita3K.
   sin copiar datos comerciales al repositorio.
 - `DriveRuntime` ya consulta el suelo residente mediante `DriveScene`; falta
   poblar la ruta real y validar superficies durante una conducción completa.
-- Resolver rutas NFTR/NFR1, puertas, checkpoints y HUD con el mismo ciclo de
-  actualización fijo.
-- Añadir colisiones y tráfico de forma incremental, manteniendo pruebas host
-  para cada frontera.
+- `tools/original_road_graph.py` deriva una red NFTR acotada desde los
+  triángulos de carretera exportados del juego original. `DriveScreen` la
+  carga de forma opcional y activa agentes deterministas sin copiar el pack
+  privado de Karl; faltan las rutas de eventos, policía, puertas y
+  checkpoints del formato original.
+- Resolver esas rutas y el HUD con el mismo ciclo de actualización fijo.
+- Añadir colisiones visuales y tráfico renderizado de forma incremental,
+  manteniendo pruebas host para cada frontera.
 
 ### 6. Validación de Vita3K
 

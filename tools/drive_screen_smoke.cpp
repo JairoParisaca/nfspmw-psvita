@@ -6,17 +6,18 @@
 #include <vector>
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) {
+    if (argc < 2 || argc > 4) {
         std::fprintf(stderr,
                      "usage: nfsmw_drive_screen_smoke <world-root> "
-                     "[texture-root]\n");
+                     "[texture-root] [traffic-graph]\n");
         return 2;
     }
     constexpr unsigned width = 960;
     constexpr unsigned height = 544;
     std::vector<std::uint32_t> pixels(width * height);
     nfsmw::app::DriveScreen screen(pixels.data(), width, height, width);
-    if (!screen.open_at(argv[1], argc == 3 ? argv[2] : nullptr)) {
+    if (!screen.open_at(argv[1], argc >= 3 ? argv[2] : nullptr,
+                        argc == 4 ? argv[3] : nullptr)) {
         std::fprintf(stderr, "drive screen open failed\n");
         return 1;
     }
@@ -34,16 +35,20 @@ int main(int argc, char** argv) {
     }
     std::printf(
         "drive_open=1 status=%u loaded=%u resident=%zu input=%zu queued=%zu "
-        "drawn=%zu texture_hits=%zu texture_misses=%zu pixels=%zu player=%u\n",
+        "drawn=%zu traffic=%zu texture_hits=%zu texture_misses=%zu "
+        "pixels=%zu player=%u\n",
         static_cast<unsigned>(frame.status), frame.stream.loaded,
         frame.stream.resident_bytes, render.input_triangles,
         render.queued_triangles, render.drawn_triangles,
-        screen.texture_hits(), screen.texture_misses(),
+        frame.traffic_count, screen.texture_hits(), screen.texture_misses(),
         non_sky, player != nullptr ? 1u : 0u);
     std::printf("telemetry_frame=%llu tiles=%zu tile_bytes=%zu textures=%zu "
-                "texture_bytes=%zu\n",
+                "texture_bytes=%zu traffic_drawn=%zu\n",
                 static_cast<unsigned long long>(telemetry.frame_index),
                 telemetry.resident_tiles, telemetry.resident_tile_bytes,
-                telemetry.resident_textures, telemetry.resident_texture_bytes);
+                telemetry.resident_textures, telemetry.resident_texture_bytes,
+                telemetry.traffic_drawn_triangles);
+    std::printf("traffic_loaded=%u traffic_roads=%zu\n",
+                screen.traffic_loaded() ? 1u : 0u, screen.traffic_roads());
     return player != nullptr && render.valid ? 0 : 1;
 }

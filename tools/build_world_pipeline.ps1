@@ -26,15 +26,18 @@ $exportName = if ($Textured) {
 }
 $exportRoot = Join-Path $workRoot ("original-export\$exportName")
 $textureRoot = Join-Path $workRoot ("original-export\world-textures-v4-compressed-$exportVariant")
+$trafficGraph = Join-Path $exportRoot 'traffic.nft'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
 $packProbe = Join-Path $buildRoot 'nfsmw_world_pack_probe.exe'
 $runtimeSmoke = Join-Path $buildRoot 'nfsmw_original_world_runtime_smoke.exe'
 $exporter = Join-Path $PSScriptRoot 'original_world_export.py'
 $texturePacker = Join-Path $PSScriptRoot 'original_world_texture_pack.py'
-$totalSteps = if ($Textured) { 5 } else { 4 }
+$roadGraphTool = Join-Path $PSScriptRoot 'original_road_graph.py'
+$totalSteps = if ($Textured) { 6 } else { 5 }
 
-foreach ($required in @($stream, $indexer, $packProbe, $runtimeSmoke, $exporter)) {
+foreach ($required in @($stream, $indexer, $packProbe, $runtimeSmoke, $exporter,
+                         $roadGraphTool)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Falta el componente del pipeline: $required"
     }
@@ -84,7 +87,11 @@ $packStep = "[$(if ($Textured) { 4 } else { 3 })/$totalSteps]"
 Write-Host "$packStep Validando el pack espacial"
 Invoke-Checked $packProbe @($exportRoot)
 
-$smokeStep = "[$(if ($Textured) { 5 } else { 4 })/$totalSteps]"
+$graphStep = "[$(if ($Textured) { 5 } else { 4 })/$totalSteps]"
+Write-Host "$graphStep Derivando la red NFTR desde las carreteras originales"
+Invoke-Checked 'python' @($roadGraphTool, $exportRoot, $trafficGraph)
+
+$smokeStep = "[$(if ($Textured) { 6 } else { 5 })/$totalSteps]"
 Write-Host "$smokeStep Validando WorldRuntime y rasterizador host"
 $smokeArguments = @($exportRoot)
 if ($Textured) {
@@ -98,3 +105,4 @@ Write-Host "Pack:   $exportRoot"
 if ($Textured) {
     Write-Host "Texturas: $textureRoot"
 }
+Write-Host "Tráfico:  $trafficGraph"

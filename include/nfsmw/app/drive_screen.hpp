@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nfsmw/drive/drive_scene.hpp"
+#include "nfsmw/render/render_backend.hpp"
 #include "nfsmw/render/software_rasterizer.hpp"
 #include "nfsmw/world/world_scene.hpp"
 
@@ -19,6 +20,7 @@ struct DriveFrameTelemetry {
     std::size_t resident_texture_bytes = 0;
     std::size_t texture_hits = 0;
     std::size_t texture_misses = 0;
+    std::size_t traffic_drawn_triangles = 0;
 };
 
 // Vita-facing composition for the first playable drive screen. The class
@@ -38,21 +40,25 @@ public:
     // Opens an explicit prepared pack. Vita uses open() so installed data is
     // resolved through AssetStore; host probes and Vita3K development tools
     // can point at the disposable generated folders directly.
-    bool open_at(const char* world_root, const char* texture_root = nullptr);
+    bool open_at(const char* world_root, const char* texture_root = nullptr,
+                 const char* traffic_path = nullptr);
     void close();
     bool is_open() const { return open_; }
 
     // Returns the current simulation status. The caller supplies already
     // edge-filtered input so this layer remains independent of SceCtrl.
     drive::DriveFrameResult update(drive::VehicleInput input, float dt);
-    render::WorldRenderStats render();
+    render::WorldRenderStats render(render::RenderBackend backend = {});
 
     const drive::VehicleState* player() const;
     std::size_t texture_hits() const;
     std::size_t texture_misses() const;
+    bool traffic_loaded() const;
+    std::size_t traffic_roads() const;
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
     const char* texture_root() const { return texture_root_; }
+    const char* traffic_path() const { return traffic_path_; }
 
 private:
     bool resolve_world_roots();
@@ -60,6 +66,9 @@ private:
     bool choose_spawn(world::TileCoord center,
                       drive::VehicleState& initial) const;
     render::WorldCamera make_camera() const;
+    std::size_t render_traffic(render::RasterTarget target,
+                               const render::WorldCamera& camera,
+                               render::RenderBackend backend);
     void clear_target();
 
     std::uint32_t* pixels_ = nullptr;
@@ -68,6 +77,7 @@ private:
     unsigned pitch_ = 0;
     char world_root_[256]{};
     char texture_root_[256]{};
+    char traffic_path_[256]{};
     DriveFrameTelemetry telemetry_{};
     bool open_ = false;
 };

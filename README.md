@@ -591,12 +591,25 @@ El empaquetador copia `world.nfi`, `world.nfp` y los informes opcionales a
 `$PACKAGE_ROOT/nfsmw/WORLD/`. Si se define `NFSMW_WORLD_TEXTURE_ROOT`, también
 copia `textures.nfi`, `textures.nft` y sus manifiestos a
 `$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/`; el runtime Vita podrá abrir ambos
-recursos desde la misma raíz en la siguiente integración de la pantalla de
-juego.
+recursos desde la misma raíz. Si el pack contiene `traffic.nft`, también lo
+copia a `WORLD/` y `DriveScreen` activa el tráfico derivado de las carreteras.
 
-El smoke acepta el atlas como segundo argumento opcional. Con la vecindad del
-primer tile del pack completo texturizado, la validación host cargó 28
-materiales desde NFTP, no tuvo fallos de lectura y rasterizó 30.747 píxeles.
+El paso de carretera se puede ejecutar de forma independiente sobre un pack
+ya exportado:
+
+```powershell
+python tools\original_road_graph.py `
+  "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone" `
+  "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone\traffic.nft"
+```
+
+El resultado es un NFTR v1 con presupuesto fijo; el grafo es una aproximación
+espacial reproducible y deja pendientes los metadatos de eventos y policía.
+
+El smoke acepta el atlas como segundo argumento y el grafo NFTR como tercero.
+Con la vecindad del primer tile del pack completo texturizado, la validación
+host cargó 28 materiales desde NFTP, no tuvo fallos de lectura y rasterizó
+30.747 píxeles.
 Esto comprueba la ruta UV → material → textura → rasterizador sin hacer que una
 textura faltante invalide el mundo.
 
@@ -607,13 +620,14 @@ un lector paralelo:
 ```powershell
 $world = "$env:NFSMW_PORT_WORK_ROOT\original-export\stream-world-v3-textured-standalone"
 $textures = "$env:NFSMW_PORT_WORK_ROOT\original-export\world-textures-v4-compressed-standalone"
-& "$env:NFSMW_PORT_WORK_ROOT\host-drive-integration-7\nfsmw_drive_screen_smoke.exe" $world $textures
+$traffic = "$world\traffic.nft"
+& "$env:NFSMW_PORT_WORK_ROOT\host-traffic-integration\nfsmw_drive_screen_smoke.exe" $world $textures $traffic
 ```
 
 La prueba abre la celda con carretera, avanza un frame fijo y confirma que el
 framebuffer recibe geometría. También imprime `DriveFrameTelemetry`, con
-tiles, bytes residentes, texturas y el efecto del presupuesto LRU de 16 MiB;
-la misma telemetría se registra cada 60 frames en Vita.
+tiles, bytes residentes, tráfico activo, texturas y el efecto del presupuesto
+LRU de 16 MiB; la misma telemetría se registra cada 60 frames en Vita.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:
