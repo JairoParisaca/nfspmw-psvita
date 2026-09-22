@@ -27,6 +27,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from original_world_texture_pack import collect_bun, resize_nearest  # noqa: E402
 
+OPPONENT_FALLBACK_COLORS = {
+    "MUSTANGGT": (178, 28, 38, 255),
+    "SUPRA": (155, 157, 160, 255),
+    "SLR": (35, 36, 38, 255),
+}
+
 
 def chunks(data: bytes, begin: int = 0, end: int | None = None):
     end = len(data) if end is None else end
@@ -235,13 +241,13 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
         "WINDOW_RIGHT_REAR")}
     used = sorted({remap.get(key, key) for key in wanted})
     missing = [f"0x{key:08x}" for key in used if key not in textures]
-    if missing and model == "MUSTANGGT":
+    if missing and model in OPPONENT_FALLBACK_COLORS:
         # The installed PC pack keeps the career paint/decal records in a
         # shared bundle that is not always present in the loose CARS files.
-        # Keep the geometry usable with a deterministic red swatch; the report
+        # Keep the geometry usable with a deterministic career-color swatch; the report
         # records this bounded fallback so a later texture converter can
         # replace it without changing the NFCT layout.
-        fallback = bytes((178, 28, 38, 255))
+        fallback = bytes(OPPONENT_FALLBACK_COLORS[model])
         for key in used:
             if key not in textures:
                 textures[key] = {
@@ -337,10 +343,10 @@ def build_model(game: Path, output: Path, model: str, lod: str = "C"):
               "limitations": ["opaque glass approximation",
                               "procedural brake lamps are used until the original traffic-light material is mapped",
                               "original traffic material switching pending"]}
-    if model == "MUSTANGGT":
+    if model in OPPONENT_FALLBACK_COLORS:
         report["purpose"] = "race_opponent_fallback"
         report["limitations"] = [
-            "career paint/decal records absent from loose PC bundles use a deterministic red swatch",
+            "career paint/decal records absent from loose PC bundles use a deterministic model-color swatch",
             "opaque glass approximation",
             "procedural brake lamps are used until the original traffic-light material is mapped",
             "original traffic material switching pending",

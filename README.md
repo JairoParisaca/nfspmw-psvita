@@ -671,13 +671,13 @@ de trabajo:
 python tools\original_traffic_pack.py `
   "$env:NFSMW_GAME_ROOT" `
   "$env:NFSMW_PORT_WORK_ROOT\opponent-models" `
-  --models MUSTANGGT
+  --models MUSTANGGT SUPRA SLR
 ```
 
 Coloca o empaqueta el directorio resultante como
-`WORLD/OPPONENTS/MUSTANGGT`. Si faltan los dos registros de pintura de carrera
-en los BUN sueltos, el conversor usa una muestra roja determinista y lo deja
-anotado en `car.json`; la geometría y las ruedas siguen siendo las originales.
+`WORLD/OPPONENTS/`. Si faltan los registros de pintura de carrera en los BUN
+sueltos, el conversor usa una muestra de color determinista por modelo y lo
+deja anotado en `car.json`; la geometría y las ruedas siguen siendo originales.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
