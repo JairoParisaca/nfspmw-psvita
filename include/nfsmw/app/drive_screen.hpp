@@ -60,6 +60,8 @@ public:
     std::size_t texture_misses() const;
     bool traffic_loaded() const;
     std::size_t traffic_roads() const;
+    std::size_t traffic_models_loaded() const;
+    std::size_t traffic_model_triangles() const;
     bool race_loaded() const;
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }

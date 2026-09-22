@@ -530,6 +530,24 @@ std::size_t DriveScreen::traffic_roads() const {
     return traffic_graph.road_count();
 }
 
+std::size_t DriveScreen::traffic_models_loaded() const {
+    std::size_t count = 0;
+    for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
+        if (traffic_vehicle_models[model].loaded()) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+std::size_t DriveScreen::traffic_model_triangles() const {
+    std::size_t count = 0;
+    for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
+        count += traffic_vehicle_models[model].triangle_count();
+    }
+    return count;
+}
+
 bool DriveScreen::race_loaded() const { return race_route.loaded(); }
 
 render::WorldCamera DriveScreen::make_camera() const {

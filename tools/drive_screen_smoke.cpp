@@ -94,6 +94,9 @@ int main(int argc, char** argv) {
                 telemetry.race_gate);
     std::printf("traffic_loaded=%u traffic_roads=%zu\n",
                 screen.traffic_loaded() ? 1u : 0u, screen.traffic_roads());
+    std::printf("traffic_models=%zu traffic_model_triangles=%zu\n",
+                screen.traffic_models_loaded(),
+                screen.traffic_model_triangles());
     std::printf("race_loaded=%u\n", screen.race_loaded() ? 1u : 0u);
     return player != nullptr && render.valid ? 0 : 1;
 }
