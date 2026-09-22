@@ -51,16 +51,26 @@ bool EventBarrierRuntime::bind(const EventBarrierDescriptor& descriptor,
     }
     route_ = &route;
     count_ = descriptor.count;
-    provisional_ = true;
+    provisional_ = false;
     const float total = route.total_length();
     for (std::size_t index = 0; index < count_; ++index) {
         const std::uint32_t spline_id = descriptor.spline_ids[index];
-        const std::uint32_t seed = mix(spline_id ^
-            static_cast<std::uint32_t>(index * 0x9e3779b9u));
-        // Leave a short launch/finish margin and distribute each source ID
-        // reproducibly. The later world converter can replace only distance.
-        const float fraction = 0.12f +
-            static_cast<float>(seed % 7200u) / 10000.0f;
+        float fraction = 0.0f;
+        if (descriptor.mapped[index] != 0u) {
+            fraction = descriptor.route_fraction[index];
+            if (!finite(fraction) || fraction < 0.0f || fraction > 1.0f) {
+                clear();
+                return false;
+            }
+        } else {
+            const std::uint32_t seed = mix(spline_id ^
+                static_cast<std::uint32_t>(index * 0x9e3779b9u));
+            // Leave a short launch/finish margin and distribute each source
+            // ID reproducibly when no world-instance map is installed.
+            fraction = 0.12f +
+                static_cast<float>(seed % 7200u) / 10000.0f;
+            provisional_ = true;
+        }
         const float distance = total * fraction;
         float yaw = 0.0f;
         Point3 position{};
@@ -71,7 +81,8 @@ bool EventBarrierRuntime::bind(const EventBarrierDescriptor& descriptor,
             return false;
         }
         markers[index] = {spline_id, descriptor.active[index] != 0u,
-                          distance, position, yaw};
+                          distance, position, yaw,
+                          descriptor.mapped[index] != 0u};
     }
     sort(markers, count_);
     return true;
@@ -83,6 +94,14 @@ std::size_t EventBarrierRuntime::active_count() const {
         active += markers[index].active ? 1u : 0u;
     }
     return active;
+}
+
+std::size_t EventBarrierRuntime::mapped_count() const {
+    std::size_t mapped = 0;
+    for (std::size_t index = 0; index < count_; ++index) {
+        mapped += markers[index].mapped ? 1u : 0u;
+    }
+    return mapped;
 }
 
 const EventBarrierMarker* EventBarrierRuntime::marker(

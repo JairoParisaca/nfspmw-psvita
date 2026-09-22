@@ -921,6 +921,7 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.event_barriers_loaded = event_barrier_catalog.loaded();
     telemetry_.event_barrier_count = 0;
     telemetry_.event_barrier_active_count = 0;
+    telemetry_.event_barrier_mapped_count = 0;
     const drive::EventBarrierDescriptor* active_barriers =
         current_event_barriers();
     if (active_barriers != nullptr) {
@@ -937,6 +938,8 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
         telemetry_.event_barrier_count = event_barrier_runtime_.count();
         telemetry_.event_barrier_active_count =
             event_barrier_runtime_.active_count();
+        telemetry_.event_barrier_mapped_count =
+            event_barrier_runtime_.mapped_count();
     }
     const drive::CareerState& career = career_runtime.state();
     telemetry_.career_event = career.current_event;

@@ -129,10 +129,9 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   ocho vueltas al generar el descriptor. El sidecar `events.nfb`
   lleva hasta 32 referencias `BARRIER_SPLINE_*` por evento y
   `EventBarrierCatalog` las valida de forma opcional. `EventBarrierRuntime`
-  las ordena y muestrea sobre la ruta con una posición provisional, de modo que
-  el renderer puede mostrar el estado recuperado sin acoplarlo a la física; el
-  mapeo exacto a instancias del mundo sigue siendo un convertidor
-  independiente.
+  las ordena y muestrea sobre la ruta. NFB1/v2 puede aportar una fracción
+  exacta por spline desde un conversor de instancias; los IDs sin fracción
+  conservan el fallback provisional sin acoplarlo a la física.
 - `drive/career_runtime` mantiene la cadena de eventos en estado fijo: evento
   actual, intentos, victorias y máscara de completados. Permite reintentos sin
   perder progreso y sólo desbloquea el siguiente evento cuando el anterior se

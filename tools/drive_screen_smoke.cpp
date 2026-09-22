@@ -155,8 +155,9 @@ int main(int argc, char** argv) {
                 telemetry.event_barriers_loaded ? 1u : 0u,
                 telemetry.event_barrier_count,
                 telemetry.event_barrier_active_count);
-    std::printf("event_barrier_markers=%zu drawn=%zu provisional=%u\n",
+    std::printf("event_barrier_markers=%zu mapped=%zu drawn=%zu provisional=%u\n",
                 telemetry.event_barrier_markers,
+                telemetry.event_barrier_mapped_count,
                 telemetry.event_barrier_drawn_triangles,
                 telemetry.event_barrier_positions_provisional ? 1u : 0u);
     std::printf("career_save_loaded=%u career_save_write_failed=%u\n",

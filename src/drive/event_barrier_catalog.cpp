@@ -1,13 +1,17 @@
 #include "nfsmw/drive/event_barrier_catalog.hpp"
 
+#include <cmath>
 #include <cstring>
 
 namespace nfsmw::drive {
 namespace {
 
 constexpr unsigned kHeaderBytes = 12;
-constexpr unsigned kRecordBytes = 16 + 4 +
+constexpr unsigned kRecordV1Bytes = 16 + 4 +
     static_cast<unsigned>(kEventBarrierCapacity * sizeof(std::uint32_t)) +
+    static_cast<unsigned>(kEventBarrierCapacity * sizeof(std::uint8_t));
+constexpr unsigned kRecordV2Bytes = kRecordV1Bytes +
+    static_cast<unsigned>(kEventBarrierCapacity * sizeof(float)) +
     static_cast<unsigned>(kEventBarrierCapacity * sizeof(std::uint8_t));
 
 template <typename T>
@@ -66,15 +70,18 @@ bool EventBarrierCatalog::load(const char* path) {
     }
     unsigned char header[kHeaderBytes]{};
     bool ok = read_exact(file, header, sizeof(header)) &&
-        std::memcmp(header, "NFB1", 4) == 0 &&
-        read_value<std::uint32_t>(header + 4) == 1u;
+        std::memcmp(header, "NFB1", 4) == 0;
+    const std::uint32_t version = read_value<std::uint32_t>(header + 4);
+    ok = ok && (version == 1u || version == 2u);
     const std::uint32_t count = read_value<std::uint32_t>(header + 8);
     if (ok && (count == 0u || count > capacity_ || count > 32u)) {
         ok = false;
     }
-    unsigned char record[kRecordBytes]{};
+    const unsigned record_bytes = version == 2u
+        ? kRecordV2Bytes : kRecordV1Bytes;
+    unsigned char record[kRecordV2Bytes]{};
     for (std::uint32_t index = 0; ok && index < count; ++index) {
-        ok = read_exact(file, record, sizeof(record));
+        ok = read_exact(file, record, record_bytes);
         if (!ok) {
             break;
         }
@@ -94,6 +101,30 @@ bool EventBarrierCatalog::load(const char* path) {
             ok = event.active[barrier] <= 1u;
             if (barrier < event.count) {
                 ok = ok && event.spline_ids[barrier] != 0u;
+            }
+        }
+        if (ok && version == 2u) {
+            const unsigned fraction_offset = kRecordV1Bytes;
+            const unsigned mapped_offset = fraction_offset +
+                static_cast<unsigned>(kEventBarrierCapacity * sizeof(float));
+            for (std::size_t barrier = 0; barrier <
+                 kEventBarrierCapacity; ++barrier) {
+                event.route_fraction[barrier] = read_value<float>(
+                    record + fraction_offset + barrier * sizeof(float));
+                event.mapped[barrier] = record[mapped_offset + barrier];
+                const bool valid_fraction =
+                    std::isfinite(event.route_fraction[barrier]) &&
+                    event.route_fraction[barrier] >= 0.0f &&
+                    event.route_fraction[barrier] <= 1.0f;
+                ok = event.mapped[barrier] <= 1u &&
+                    (!event.mapped[barrier] || valid_fraction);
+                if (!ok) {
+                    break;
+                }
+                if (barrier >= event.count) {
+                    event.mapped[barrier] = 0u;
+                    event.route_fraction[barrier] = 0.0f;
+                }
             }
         }
     }

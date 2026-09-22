@@ -13,12 +13,16 @@ struct EventBarrierDescriptor {
     char event_id[16]{};
     std::uint32_t spline_ids[kEventBarrierCapacity]{};
     std::uint8_t active[kEventBarrierCapacity]{};
+    // Optional route fractions supplied by an extracted world-instance map.
+    // A zero fraction is valid, so mapped[] is kept as an explicit bitmap.
+    float route_fraction[kEventBarrierCapacity]{};
+    std::uint8_t mapped[kEventBarrierCapacity]{};
     std::uint8_t count = 0;
 };
 
 // Optional, bounded sidecar for event-specific BARRIER_SPLINE references.
-// It deliberately stores identifiers only; world-instance mapping remains a
-// separate converter so loading this resource cannot alter the drive route.
+// NFB1/v1 stores identifiers only; NFB1/v2 can add route fractions produced by
+// a separate world-instance converter without changing the route reader.
 class EventBarrierCatalog {
 public:
     EventBarrierCatalog(EventBarrierDescriptor* events, std::size_t capacity)

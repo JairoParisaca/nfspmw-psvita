@@ -203,8 +203,9 @@ presupuesto de memoria por tile separado para Vita3K.
   con las referencias `BARRIER_SPLINE_*` verificadas cerca de cada evento. El
   lector conserva esos IDs sin cargarlos en la física. `EventBarrierRuntime`
   crea marcadores de ruta reproducibles y el renderer dibuja una señal acotada
-  para las referencias activas; la posición sigue marcada como provisional
-  hasta implementar el conversor de instancias original.
+  para las referencias activas. El conversor puede entregar `--barrier-map`
+  para escribir NFB1/v2 con fracciones exactas por spline; los registros que
+  aún no tengan posición conservan el fallback provisional.
 - `CareerStore` cubre la persistencia que el port de referencia resolvía en el
   menú: dos archivos alternos, secuencia monotónica, CRC32, cinco mejores
   tiempos y lectura de respaldo. `DriveScreen` deriva `save` junto al pack,

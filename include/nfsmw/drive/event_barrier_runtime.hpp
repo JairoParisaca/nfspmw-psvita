@@ -14,6 +14,7 @@ struct EventBarrierMarker {
     float distance = 0.0f;
     Point3 position{};
     float yaw = 0.0f;
+    bool mapped = false;
 };
 
 // Bounded bridge from verified spline identifiers to a route-facing marker.
@@ -29,6 +30,7 @@ public:
     bool bound() const { return route_ != nullptr; }
     std::size_t count() const { return count_; }
     std::size_t active_count() const;
+    std::size_t mapped_count() const;
     const EventBarrierMarker* marker(std::size_t index) const;
     bool provisional() const { return provisional_; }
 

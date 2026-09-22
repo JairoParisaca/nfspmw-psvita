@@ -41,6 +41,7 @@ struct DriveFrameTelemetry {
     bool event_barriers_loaded = false;
     std::size_t event_barrier_count = 0;
     std::size_t event_barrier_active_count = 0;
+    std::size_t event_barrier_mapped_count = 0;
     std::size_t event_barrier_markers = 0;
     std::size_t event_barrier_drawn_triangles = 0;
     bool event_barrier_positions_provisional = false;

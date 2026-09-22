@@ -380,7 +380,8 @@ def fixed(value: str, size: int) -> bytes:
 
 
 def build(game: Path, output: Path, traffic_graph: Path | None = None,
-          routes_root: Path | None = None) -> dict:
+          routes_root: Path | None = None,
+          barrier_map: Path | None = None) -> dict:
     gameplay = game / "GLOBAL" / "gameplay.bin"
     raw = gameplay.read_bytes()
     missing = [event[0] for event in EVENTS if event[0].encode("ascii") not in raw]
@@ -454,12 +455,21 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
                 target_seconds,
             ))
 
-    # Keep event-specific spline references in an optional sidecar. The
-    # runtime can load these identifiers without needing the private spline
-    # instance layout; a later converter can map them to world coordinates.
+    barrier_maps: dict = {}
+    if barrier_map is not None:
+        loaded_map = json.loads(barrier_map.read_text(encoding="utf-8"))
+        if not isinstance(loaded_map, dict):
+            raise ValueError("barrier map must be an event-to-spline object")
+        barrier_maps = loaded_map.get("events", loaded_map)
+        if not isinstance(barrier_maps, dict):
+            raise ValueError("barrier map must be an event-to-spline object")
+    # Keep event-specific spline references in an optional sidecar. NFB1/v2
+    # can carry route fractions from a separate world-instance converter;
+    # without that input the runtime retains its bounded deterministic fallback.
     barrier_output = output.with_name("events.nfb")
     with barrier_output.open("wb") as stream:
-        stream.write(struct.pack("<4sII", b"NFB1", 1, len(rows)))
+        barrier_version = 2 if barrier_map is not None else 1
+        stream.write(struct.pack("<4sII", b"NFB1", barrier_version, len(rows)))
         for event_id, *_ in rows:
             barriers = metadata[event_id]["barriers"][:32]
             stream.write(fixed(event_id, 16))
@@ -468,6 +478,25 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
             active = [1 if item["active"] else 0 for item in barriers]
             stream.write(struct.pack("<32I", *(ids + [0] * (32 - len(ids)))))
             stream.write(bytes(active + [0] * (32 - len(active))))
+            if barrier_version == 2:
+                fractions = [0.0] * 32
+                mapped = [0] * 32
+                event_map = barrier_maps.get(event_id, {})
+                if not isinstance(event_map, dict):
+                    raise ValueError(f"barrier map for {event_id} must be an object")
+                for index, item in enumerate(barriers):
+                    value = event_map.get(str(item["spline_id"]))
+                    if value is None:
+                        value = event_map.get(item["spline_id"])
+                    try:
+                        fraction = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if 0.0 <= fraction <= 1.0:
+                        fractions[index] = fraction
+                        mapped[index] = 1
+                stream.write(struct.pack("<32f", *fractions))
+                stream.write(bytes(mapped))
 
     # Keep the original rival/preset fields in a separate, optional sidecar.
     # NFE1 remains byte-for-byte compatible with older packs while the Vita
@@ -518,6 +547,8 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
         "profile_format": "NFP1/v3",
         "profile_preset_capacity": 8,
         "profile_tuning_capacity": 8,
+        "barrier_sidecar_format": "NFB1/v2" if barrier_map is not None
+        else "NFB1/v1",
         "events": [
             {
                 "id": event_id,
@@ -533,7 +564,7 @@ def build(game: Path, output: Path, traffic_graph: Path | None = None,
         "limitations": [
             "event identifiers and nearby source profiles are verified in the installed gameplay database",
             "route files remain generated NFR1 data and are not private event vaults",
-            "barrier spline identifiers are verified but still require world-instance mapping",
+            "barrier spline identifiers are verified; unmapped entries retain a deterministic route fallback",
             "opponent presets are decoded into optional events.nfp; story media still requires a separate bounded converter",
         ],
     }
@@ -549,8 +580,11 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--traffic-graph", type=Path)
     parser.add_argument("--routes-root", type=Path)
+    parser.add_argument("--barrier-map", type=Path,
+                        help="optional JSON event/spline-to-route-fraction map")
     args = parser.parse_args()
-    report = build(args.game, args.output, args.traffic_graph, args.routes_root)
+    report = build(args.game, args.output, args.traffic_graph, args.routes_root,
+                   args.barrier_map)
     print(json.dumps({"events": len(report["events"]), "output": str(args.output)}))
 
 

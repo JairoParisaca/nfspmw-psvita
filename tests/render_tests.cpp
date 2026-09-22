@@ -687,6 +687,18 @@ void test_race_route() {
     barrier_runtime.clear();
     assert(!barrier_runtime.bound() && barrier_runtime.count() == 0u);
 
+    nfsmw::drive::EventBarrierDescriptor mapped_descriptor{};
+    mapped_descriptor.count = 1u;
+    mapped_descriptor.spline_ids[0] = 223u;
+    mapped_descriptor.active[0] = 1u;
+    mapped_descriptor.route_fraction[0] = 0.25f;
+    mapped_descriptor.mapped[0] = 1u;
+    assert(barrier_runtime.bind(mapped_descriptor, race));
+    assert(!barrier_runtime.provisional());
+    assert(barrier_runtime.mapped_count() == 1u);
+    assert(std::fabs(barrier_runtime.marker(0)->distance - 50.0f) < 0.01f);
+    barrier_runtime.clear();
+
     {
         std::ofstream route(root / "route_bad.nfr", std::ios::binary);
         route.write("NFR1", 4);
@@ -1420,6 +1432,43 @@ void test_event_barrier_catalog() {
     assert(event->spline_ids[0] == 223u && event->spline_ids[1] == 719u);
     assert(event->active[0] == 1u && event->active[1] == 0u);
     assert(catalog.find("missing") == nullptr);
+
+    {
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        output.write("NFB1", 4);
+        write_binary(output, static_cast<std::uint32_t>(2));
+        write_binary(output, static_cast<std::uint32_t>(1));
+        char id[16]{};
+        std::strncpy(id, "16.2.3", sizeof(id) - 1u);
+        const std::uint8_t count = 2u;
+        const std::uint8_t reserved[3]{};
+        output.write(id, sizeof(id));
+        output.write(reinterpret_cast<const char*>(&count), sizeof(count));
+        output.write(reinterpret_cast<const char*>(reserved), sizeof(reserved));
+        write_binary(output, static_cast<std::uint32_t>(223));
+        write_binary(output, static_cast<std::uint32_t>(719));
+        for (std::size_t i = 2; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            write_binary(output, static_cast<std::uint32_t>(0));
+        }
+        output.put(static_cast<char>(1));
+        output.put(static_cast<char>(0));
+        for (std::size_t i = 2; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            output.put(static_cast<char>(0));
+        }
+        write_binary(output, 0.25f);
+        for (std::size_t i = 1; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            write_binary(output, 0.0f);
+        }
+        output.put(static_cast<char>(1));
+        output.put(static_cast<char>(0));
+        for (std::size_t i = 2; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            output.put(static_cast<char>(0));
+        }
+    }
+    assert(catalog.load(path.string().c_str()));
+    event = catalog.find("16.2.3");
+    assert(event != nullptr && event->mapped[0] == 1u &&
+           std::fabs(event->route_fraction[0] - 0.25f) < 0.0001f);
     std::filesystem::remove_all(root);
 }
 

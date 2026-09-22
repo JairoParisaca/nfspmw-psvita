@@ -757,9 +757,11 @@ proporciona el NFTR, el mismo comando genera `EVENTS/<id>.nfr` para cada evento;
 el runtime mantiene la progresión y genera además `events.nfb` con referencias
 `BARRIER_SPLINE_*` acotadas por evento. `EventBarrierRuntime` convierte esas
 referencias en posiciones de ruta reproducibles y el renderer dibuja las
-barreras activas con telemetría explícita. La posición se marca como
-provisional hasta sustituirla por el conversor de instancias del mundo
-original.
+barreras activas con telemetría explícita. Si se proporciona `--barrier-map`,
+el sidecar NFB1/v2 conserva fracciones de ruta verificadas por un conversor de
+instancias; las entradas que no tengan mapa mantienen el fallback provisional.
+El mapa usa un JSON pequeño como `{"events":{"16.1.0":{"230":0.18}}}` y se
+activa con `--barrier-map ruta.json`.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el
