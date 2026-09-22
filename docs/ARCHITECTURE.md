@@ -125,6 +125,11 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   invalida cuando cambia la residencia de tiles y las verifica antes de usar;
   así la física y el tráfico suelen resolver el mismo tramo sin escanear todos
   los triángulos en cada consulta.
+- `WorldRuntime::sweep_contact` comparte la geometría residente con la
+  conducción sin exponer `TilePack` a `DriveRuntime`: descarta superficies con
+  normal vertical, obtiene una sección 2D de cada pared y limita el barrido a
+  8.192 candidatos y 24 m. `DriveRuntime` aplica dos círculos laterales y uno
+  central, desliza sobre la normal y sincroniza el avance de `RaceRuntime`.
 - `render/world_map` dibuja segmentos y marcadores sobre `RasterTarget` con
   clipping Liang-Barsky y buffers del llamador. Puede recibir datos de NFTR o
   NFR1 desde una capa de aplicación y conservar el mismo backend portable del
@@ -255,5 +260,6 @@ siguen siendo externos y no se copian al repositorio.
 3. Repartir `WorldTextureCache.prepare` y las lecturas de `TileStream` entre
    frames o un worker de I/O, conservando los presupuestos y el orden de
    actualización determinista.
-4. Completar la ruta NFTR/NFR1, checkpoints, HUD, colisiones y eventos con
-   pruebas host antes de conectarlos al ciclo de carrera.
+4. Completar la ruta NFTR/NFR1, checkpoints, HUD y eventos con pruebas host
+   antes de conectarlos al ciclo de carrera; las colisiones básicas contra
+   paredes ya están conectadas al mundo residente.

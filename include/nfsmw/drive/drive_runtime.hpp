@@ -62,6 +62,8 @@ public:
 
 private:
     VehicleState* mutable_player();
+    bool resolve_world_contact(const VehicleState& before,
+                               VehicleState& current) const;
 
     world::WorldRuntime* world_ = nullptr;
     RaceRuntime* race_ = nullptr;

@@ -45,6 +45,14 @@ public:
 
     RaceRuntimeState& state() { return state_; }
     const RaceRuntimeState& state() const { return state_; }
+    // Keeps route progress consistent when a later world-contact pass
+    // shortens the simulator's requested displacement.
+    void correct_route_distance(float delta) {
+        state_.route_distance += delta;
+        if (state_.route_distance < 0.0f) {
+            state_.route_distance = 0.0f;
+        }
+    }
     const RaceRoute* route() const { return route_; }
     const RaceGate* next_gate() const;
 

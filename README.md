@@ -147,7 +147,9 @@ omiten deliberadamente. La
 fragmentación por celdas se hace recortando los triángulos en sus límites, por
 lo que `TileStream` carga sectores acotados sin duplicar una cara completa en
 todas las celdas que atraviesa. `world-export.json` conserva el inventario, el
-origen y las limitaciones restantes: sin colisiones ni eventos dinámicos.
+origen y las limitaciones restantes: el pack no contiene una malla de colisión
+separada ni eventos dinámicos; el runtime deriva el contacto básico de las
+caras casi verticales residentes.
 `world-materials.json` queda al lado del pack con los nombres, hashes e índices
 de textura de las 19.794 mallas; esa frontera permite añadir materiales reales
 sin rehacer el streaming geométrico.

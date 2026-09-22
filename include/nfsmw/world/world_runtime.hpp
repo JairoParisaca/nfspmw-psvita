@@ -13,6 +13,13 @@ struct WorldRuntimeConfig {
     render::WorldRenderSettings render{};
 };
 
+struct WorldContactHit {
+    bool collided = false;
+    float normal_x = 0.0f;
+    float normal_y = 0.0f;
+    float fraction = 1.0f;
+};
+
 // Owns the source reader and composes it with the generic residency and
 // renderer layers. Slot and queue storage stay with the caller so a Vita
 // build can place them in a deliberate memory pool instead of the stack.
@@ -33,6 +40,11 @@ public:
 
     TileUpdateResult update(TileCoord center, bool force_full = false);
     bool ground(float x, float y, float previous_z, float* z) const;
+    // Sweeps a bounded horizontal vehicle footprint through resident world
+    // triangles. Road-like triangles are ignored by their surface normal.
+    bool sweep_contact(float from_x, float from_y, float from_z,
+                      float to_x, float to_y, float to_z, float radius,
+                      WorldContactHit* hit) const;
     static bool ground_query(void* context, float x, float y,
                              float previous_z, float* z);
     render::WorldRenderStats render(

@@ -144,6 +144,13 @@ presupuesto de memoria por tile separado para Vita3K.
   sin copiar datos comerciales al repositorio.
 - `DriveRuntime` ya consulta el suelo residente mediante `DriveScene`; falta
   poblar la ruta real y validar superficies durante una conducción completa.
+- El contacto con paredes ya usa la geometría mundial residente: `WorldRuntime`
+  filtra caras casi verticales, corta su sección a la altura del coche y hace
+  un barrido de radio con presupuesto fijo. `DriveRuntime` combina dos
+  barridos laterales y uno central, desliza el vehículo por la normal y
+  corrige el progreso de carrera cuando el impacto acorta el desplazamiento.
+  La prueba host cubre normal, salida de una superposición, parada frontal y
+  que las superficies de carretera no se traten como paredes.
 - `tools/original_road_graph.py` deriva una red NFTR acotada desde los
   triángulos de carretera exportados del juego original. `DriveScreen` la
   carga de forma opcional y activa agentes deterministas sin copiar el pack

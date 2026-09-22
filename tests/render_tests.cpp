@@ -391,9 +391,20 @@ void test_tile_pack_reader() {
     world.position[7] = 1.0f;
     world.position[8] = 0.0f;
     world.color = 0xff102030u;
+    nfsmw::world::TilePackTriangle wall{};
+    wall.position[0] = 0.0f;
+    wall.position[1] = -2.0f;
+    wall.position[2] = -1.0f;
+    wall.position[3] = 0.0f;
+    wall.position[4] = 2.0f;
+    wall.position[5] = -1.0f;
+    wall.position[6] = 0.0f;
+    wall.position[7] = 0.0f;
+    wall.position[8] = 3.0f;
+    wall.color = 0xff304050u;
     nfsmw::world::TilePackTriangle road = world;
     road.position[2] = 0.1f;
-    const std::uint32_t world_count = 1;
+    const std::uint32_t world_count = 2;
     const std::uint32_t road_count = 1;
     {
         std::ofstream pack(root / "world.nfp", std::ios::binary);
@@ -403,6 +414,7 @@ void test_tile_pack_reader() {
         write_binary(pack, world_count);
         write_binary(pack, road_count);
         write_binary(pack, world);
+        write_binary(pack, wall);
         write_binary(pack, road);
     }
     {
@@ -432,8 +444,8 @@ void test_tile_pack_reader() {
     nfsmw::world::TilePackTile* tile = nullptr;
     std::size_t bytes = 0;
     assert(reader.read_tile({0, 0}, 128, &tile, &bytes));
-    assert(tile != nullptr && tile->info.world_count == 1 &&
-           tile->info.road_count == 1 && bytes == 80);
+    assert(tile != nullptr && tile->info.world_count == 2 &&
+           tile->info.road_count == 1 && bytes == 120);
     assert(tile->bounds_radius > 0.0f);
     reader.release_tile(tile);
     reader.close();
@@ -472,6 +484,13 @@ void test_tile_pack_reader() {
     float ground_height = -1.0f;
     assert(runtime.ground(0.0f, 0.2f, 0.0f, &ground_height));
     assert(std::fabs(ground_height - 0.04f) < 0.001f);
+    nfsmw::world::WorldContactHit wall_hit{};
+    assert(runtime.sweep_contact(-2.0f, 0.0f, 0.0f,
+                                 2.0f, 0.0f, 0.0f, 0.85f, &wall_hit));
+    assert(wall_hit.collided && wall_hit.normal_x < -0.8f &&
+           std::fabs(wall_hit.normal_y) < 0.2f);
+    assert(!runtime.sweep_contact(1.0f, 0.0f, 0.0f,
+                                  2.0f, 0.0f, 0.0f, 0.85f, &wall_hit));
     nfsmw::drive::VehicleState car{};
     const auto driven = nfsmw::drive::VehicleSimulator{}.step(
         car, {1.0f, 0.0f, 0.0f, false, false}, 0.02f,
@@ -485,6 +504,18 @@ void test_tile_pack_reader() {
     assert(drive_frame.status == nfsmw::drive::DriveFrameStatus::Advanced);
     assert(drive_runtime.player() != nullptr &&
            drive_runtime.player()->position.y > 0.0f);
+    drive_runtime.stop();
+    nfsmw::drive::VehicleState blocked_initial{};
+    blocked_initial.position = {-0.8f, 0.2f, 0.04f};
+    blocked_initial.yaw = 1.5707963f;
+    blocked_initial.speed = 4.0f;
+    assert(drive_runtime.start_free_roam({0, 0}, blocked_initial));
+    const auto blocked_frame = drive_runtime.update(
+        {}, 0.1f, {0, 0});
+    assert(blocked_frame.status == nfsmw::drive::DriveFrameStatus::Advanced);
+    assert(drive_runtime.player() != nullptr &&
+           drive_runtime.player()->position.x < -0.7f &&
+           std::fabs(drive_runtime.player()->speed) < 0.1f);
     drive_runtime.stop();
     runtime.close();
 
