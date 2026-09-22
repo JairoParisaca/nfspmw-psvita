@@ -16,6 +16,8 @@ struct DriveHudState {
     std::size_t race_gate = 0;
     std::size_t traffic_count = 0;
     bool stream_ok = true;
+    float rival_distance = 0.0f;
+    bool rival_active = false;
 };
 
 // Compact framebuffer overlay for the first driving screen. It owns no

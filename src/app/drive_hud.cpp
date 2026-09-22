@@ -174,6 +174,11 @@ void render_drive_hud(render::RasterTarget target, const DriveHudState& state) {
         rect(target, 284, 22, 408, 6, 0xff34383au);
         rect(target, 284, 22, static_cast<int>(408.0f * progress), 6,
              kGold);
+        if (state.rival_active && total > 0.0f) {
+            const int rival_marker = 284 + static_cast<int>(408.0f *
+                std::clamp(state.rival_distance / total, 0.0f, 1.0f));
+            rect(target, rival_marker, 18, 3, 14, kRed);
+        }
         const std::size_t gate_count = state.race_route->gate_count();
         for (std::size_t index = 0; index < gate_count; ++index) {
             const drive::RaceGate* gate = state.race_route->gate(index);

@@ -10,6 +10,7 @@
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
+#include "nfsmw/drive/race_opponent_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
 #include "nfsmw/drive/traffic_vehicle.hpp"
@@ -902,6 +903,74 @@ void test_pursuit_runtime() {
     std::filesystem::remove_all(root);
 }
 
+void test_race_opponent_runtime() {
+    const std::filesystem::path root = test_work_root() /
+        "race_opponent_runtime";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    {
+        std::ofstream route(root / "route.nfr", std::ios::binary);
+        route.write("NFR1", 4);
+        write_binary(route, static_cast<std::uint32_t>(3));
+        write_binary(route, static_cast<std::uint32_t>(5));
+        write_binary(route, static_cast<std::uint32_t>(1));
+        const float parameters[4] = {0.0f, 0.0f, 0.0f, 40.0f};
+        route.write(reinterpret_cast<const char*>(parameters),
+                    sizeof(parameters));
+        const float lateral = 2.0f;
+        write_binary(route, lateral);
+        const nfsmw::drive::Point3 points[5] = {
+            {0.0f, 0.0f, 0.0f}, {0.0f, 40.0f, 0.0f},
+            {40.0f, 40.0f, 0.0f}, {40.0f, 0.0f, 0.0f},
+            {0.0f, 0.0f, 0.0f}};
+        route.write(reinterpret_cast<const char*>(points), sizeof(points));
+        const float gate[6] = {40.0f, 40.0f, 0.0f, 12.0f, 80.0f, 15.0f};
+        route.write(reinterpret_cast<const char*>(gate), sizeof(gate));
+    }
+    nfsmw::drive::Point3 points[5]{};
+    float lengths[5]{};
+    nfsmw::drive::RaceGate gates[1]{};
+    nfsmw::drive::RaceRoute route(
+        points, 5, lengths, 5, gates, 1);
+    assert(route.load((root / "route.nfr").string().c_str()));
+
+    nfsmw::drive::RaceOpponentConfig config{};
+    config.max_speed = 30.0f;
+    config.min_speed = 5.0f;
+    config.lookahead = 6.0f;
+    nfsmw::drive::RaceOpponentRuntime opponent({}, config);
+    assert(opponent.start(route));
+    assert(opponent.active());
+    nfsmw::drive::VehicleState player{};
+    player.position = {0.0f, 0.0f, 0.0f};
+    for (unsigned frame = 0; frame < 20; ++frame) {
+        opponent.update(player, 0.0f, 0.1f, flat_ground);
+    }
+    assert(opponent.state().status ==
+               nfsmw::drive::RaceOpponentStatus::Running ||
+           opponent.state().status ==
+               nfsmw::drive::RaceOpponentStatus::Finished);
+    assert(opponent.state().route_distance > 40.0f);
+    assert(std::isfinite(opponent.state().vehicle.position.x) &&
+           std::isfinite(opponent.state().vehicle.position.y));
+
+    nfsmw::drive::VehicleTuning stalled_tuning{};
+    stalled_tuning.engine_acceleration = 0.0f;
+    nfsmw::drive::RaceOpponentConfig recovery_config = config;
+    recovery_config.stuck_threshold = 0.25f;
+    nfsmw::drive::RaceOpponentRuntime recovering(
+        stalled_tuning, recovery_config);
+    assert(recovering.start(route));
+    for (unsigned frame = 0; frame < 8; ++frame) {
+        recovering.update(player, 0.0f, 0.1f, flat_ground);
+    }
+    assert(recovering.state().recoveries > 0u);
+    assert(recovering.active());
+    recovering.stop();
+    assert(!recovering.active());
+    std::filesystem::remove_all(root);
+}
+
 void test_traffic_vehicle_pack() {
     const std::filesystem::path root = test_work_root() / "traffic_vehicle";
     std::filesystem::remove_all(root);
@@ -1085,6 +1154,7 @@ int main() {
     test_vehicle_contact();
     test_race_route();
     test_pursuit_runtime();
+    test_race_opponent_runtime();
     test_traffic_vehicle_pack();
     test_event_catalog_and_career();
 

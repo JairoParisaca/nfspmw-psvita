@@ -96,6 +96,12 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   suelo. Expone estados de carrera y progreso de gates, pero recibe el callback
   de colisión desde fuera; así la pantalla de conducción puede cambiar el
   proveedor de mundo sin reescribir la física.
+- `drive/race_opponent_runtime` mantiene un rival por ruta en estado fijo. Usa
+  los parámetros `opponent_start`/`opponent_lateral` de NFR1, anticipa curvas
+  con muestras limitadas, cede al jugador y revierte brevemente el vehículo
+  cuando detecta que su desplazamiento real quedó atascado. No modifica
+  `RaceRuntime`, por lo que carrera, tráfico y persecución conservan sus
+  presupuestos independientes.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
   desbloqueos y límites antes de exponer descriptores a la aplicación; las
@@ -178,12 +184,15 @@ policial sobre el mismo NFTR, actualiza sus unidades después de la física del
 jugador y las dibuja con el backend seleccionado. `pursuit_active()` y los
 campos `pursuit_*` de `DriveFrameTelemetry` permiten conectar después sirenas,
 bloqueos y HUD sin reescribir `DriveScene`.
+En los demás eventos con una ruta NFR1, inicia `RaceOpponentRuntime` en el
+mismo punto de composición; el rival se actualiza después del jugador y su
+fallback rojo/amarillo comparte el límite de batches con policía y tráfico.
 `app/drive_hud` dibuja una capa independiente con velocidad, nitro, tráfico,
 progreso de carrera y mini mapa de la ruta; puede reemplazarse por el atlas
 original sin tocar el mundo ni la física.
 `DriveFrameTelemetry` conserva por frame el estado de simulación, la carrera,
 la progresión de eventos, el tráfico activo, la residencia de tiles/texturas, los triángulos enviados y
-los aciertos/fallos de caché y los agentes visibles en el retrovisor; la aplicación lo registra cada 60 frames para
+los aciertos/fallos de caché, el rival y los agentes visibles en el retrovisor; la aplicación lo registra cada 60 frames para
 medir Vita3K con la misma instrumentación que el smoke host.
 
 La ruta Vita de GPU ya tiene un adaptador opcional en

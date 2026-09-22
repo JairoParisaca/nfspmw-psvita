@@ -167,6 +167,12 @@ presupuesto de memoria por tile separado para Vita3K.
   red. `DriveScreen` inicia `RaceRuntime` cuando el recurso existe, avanza la
   distancia y gates con el mismo suelo residente y conserva free roam si no
   hay ruta válida.
+- `drive/race_opponent_runtime` completa el hueco que tenía la carrera frente
+  al port de referencia: coloca el rival con los parámetros NFR1, conduce con
+  el mismo integrador del jugador, reduce velocidad en curvas, cede cuando el
+  jugador está delante y activa una recuperación reversible si se atasca.
+  `DriveScreen` lo inicia para Sprint/Circuit, lo dibuja con un fallback
+  procedural y expone progreso, velocidad y recuperaciones en la telemetría.
 - `tools/original_event_catalog.py` verifica los identificadores de evento de
   `GLOBAL/gameplay.bin` y genera `events.nfe`/`events.json` bajo el directorio
   de trabajo. `drive/event_catalog` valida esos registros con límites fijos y
@@ -196,8 +202,9 @@ presupuesto de memoria por tile separado para Vita3K.
   agente y se aplican a las piezas de rueda cuando el backend dibuja el modelo,
   sin obligar a cargar metadata cuando no existe.
 - Resolver los marcadores espaciales de cada evento, añadir bloqueos de
-  carretera y conectar los oponentes originales; el catálogo, la progresión y
-  la persecución básica ya usan el mismo ciclo fijo.
+  carretera y sustituir el rival procedural por los modelos/oponentes
+  originales; el catálogo, la progresión, la carrera rival y la persecución
+  básica ya usan el mismo ciclo fijo.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC
   frena; las cuatro primitivas reservadas permanecen dentro del batch fijo y
   funcionan con software o Vita2D. La animación de ruedas usa las piezas y

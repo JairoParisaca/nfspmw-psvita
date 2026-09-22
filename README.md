@@ -76,6 +76,10 @@ derivado del juego original para colocar hasta cinco patrullas, seguir la red
 con la misma física del jugador y exponer heat, contacto, escape y bust sin
 reservas dinámicas. `DriveScreen` dibuja un coche policial procedural cuando
 todavía no existe un modelo policial convertido.
+Las rutas NFR1 de Sprint y Circuit también activan `RaceOpponentRuntime`: el
+rival parte desde `opponent_start`, anticipa curvas, cede al jugador y usa una
+maniobra de reversa acotada cuando se atasca. Su progreso, velocidad y número
+de recuperaciones quedan visibles en la telemetría del smoke.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
@@ -723,10 +727,11 @@ framebuffer recibe geometría. También imprime `DriveFrameTelemetry`, con
 tiles, bytes residentes, tráfico activo, texturas y el efecto del presupuesto
 LRU de 16 MiB, además de distancia y gates de carrera; con `first.nfr` avanza
 60 frames para verificar el movimiento. También informa el evento actual y el
-oponente desbloqueado. En un evento de persecución también informa las unidades
-policiales, el heat, el estado (`Searching`, `Engaged`, `Busted` o `Escaped`) y
-los triángulos de sus sirenas. La misma telemetría se registra cada 60 frames
-en Vita.
+oponente desbloqueado. En una carrera informa el progreso, velocidad y
+recuperaciones del rival. En un evento de persecución también informa las
+unidades policiales, el heat, el estado (`Searching`, `Engaged`, `Busted` o
+`Escaped`) y los triángulos de sus sirenas. La misma telemetría se registra
+cada 60 frames en Vita.
 
 Para generar una carpeta externa con todos los archivos de datos de la
 instalación, excluyendo el ejecutable y las DLL de Windows, se puede usar:

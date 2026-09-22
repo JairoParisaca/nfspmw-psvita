@@ -3,6 +3,7 @@
 #include "nfsmw/drive/drive_scene.hpp"
 #include "nfsmw/drive/event_catalog.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
+#include "nfsmw/drive/race_opponent_runtime.hpp"
 #include "nfsmw/render/render_backend.hpp"
 #include "nfsmw/render/software_rasterizer.hpp"
 #include "nfsmw/world/world_scene.hpp"
@@ -38,6 +39,12 @@ struct DriveFrameTelemetry {
     std::size_t pursuit_units = 0;
     float pursuit_heat = 0.0f;
     drive::PursuitStatus pursuit_status = drive::PursuitStatus::Inactive;
+    std::size_t rival_drawn_triangles = 0;
+    float rival_progress = 0.0f;
+    float rival_speed = 0.0f;
+    unsigned rival_recoveries = 0;
+    drive::RaceOpponentStatus rival_status =
+        drive::RaceOpponentStatus::Inactive;
 };
 
 // Vita-facing composition for the first playable drive screen. The class
@@ -84,6 +91,7 @@ public:
     const drive::EventDescriptor* current_event() const;
     bool complete_event(bool player_won);
     bool pursuit_active() const;
+    bool rival_active() const;
     const DriveFrameTelemetry& telemetry() const { return telemetry_; }
     const char* world_root() const { return world_root_; }
     const char* texture_root() const { return texture_root_; }
@@ -107,6 +115,9 @@ private:
     std::size_t render_police(render::RasterTarget target,
                               const render::WorldCamera& camera,
                               render::RenderBackend backend);
+    std::size_t render_rival(render::RasterTarget target,
+                             const render::WorldCamera& camera,
+                             render::RenderBackend backend);
     void clear_target();
 
     std::uint32_t* pixels_ = nullptr;
@@ -120,6 +131,7 @@ private:
     char player_path_[256]{};
     char event_path_[256]{};
     bool pursuit_started_ = false;
+    bool rival_started_ = false;
     float traffic_wheel_angles_[32]{};
     float player_wheel_angle_ = 0.0f;
     DriveFrameTelemetry telemetry_{};

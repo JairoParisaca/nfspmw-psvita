@@ -90,6 +90,7 @@ alignas(16) drive::CareerRuntime career_runtime;
 alignas(16) drive::PoliceUnit police_units[kPoliceUnitCapacity];
 alignas(16) drive::PursuitRuntime pursuit_runtime(
     police_units, kPoliceUnitCapacity, &traffic_graph);
+alignas(16) drive::RaceOpponentRuntime race_opponent_runtime;
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -597,6 +598,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     pursuit_runtime.stop();
     pursuit_started_ = false;
+    race_opponent_runtime.stop();
+    rival_started_ = false;
     const drive::EventDescriptor* active_event = career_runtime.current_event();
     if (active_event != nullptr &&
         active_event->kind == drive::EventKind::Pursuit &&
@@ -607,6 +610,13 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
                                                   1.0f);
         platform::log("[nfsmw-drive] pursuit event=%s started=%u\n",
                       active_event->id, pursuit_started_ ? 1u : 0u);
+    }
+    if (race_route.loaded() &&
+        (active_event == nullptr || active_event->kind !=
+            drive::EventKind::Pursuit)) {
+        rival_started_ = race_opponent_runtime.start(race_route);
+        platform::log("[nfsmw-drive] race rival started=%u\n",
+                      rival_started_ ? 1u : 0u);
     }
     float spawn_ground = 0.0f;
     const bool spawn_grounded = world_scene.ground(
@@ -641,6 +651,8 @@ void DriveScreen::close() {
     traffic_graph.clear();
     pursuit_runtime.stop();
     pursuit_started_ = false;
+    race_opponent_runtime.stop();
+    rival_started_ = false;
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
     }
@@ -666,6 +678,13 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
         pursuit_runtime.update(*active_player, dt,
                                world::WorldRuntime::ground_query,
                                &world_scene.runtime());
+    }
+    if (rival_started_ && active_player != nullptr) {
+        const drive::RaceRuntimeState* race =
+            drive_scene.runtime().race_state();
+        race_opponent_runtime.update(
+            *active_player, race != nullptr ? race->route_distance : 0.0f,
+            dt, world::WorldRuntime::ground_query, &world_scene.runtime());
     }
     if (std::isfinite(dt) && dt > 0.0f) {
         const drive::VehicleState* player_state = drive_scene.runtime().player();
@@ -712,6 +731,10 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.pursuit_units = pursuit_runtime.active_count();
     telemetry_.pursuit_heat = pursuit_runtime.state().heat;
     telemetry_.pursuit_status = pursuit_runtime.state().status;
+    telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
+    telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
+    telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
+    telemetry_.rival_status = race_opponent_runtime.state().status;
     if (result.status == drive::DriveFrameStatus::WorldUnavailable) {
         platform::log("[nfsmw-drive] world streaming stopped\n");
     }
@@ -797,6 +820,10 @@ bool DriveScreen::pursuit_active() const {
         pursuit_runtime.state().status != drive::PursuitStatus::Busted;
 }
 
+bool DriveScreen::rival_active() const {
+    return rival_started_ && race_opponent_runtime.active();
+}
+
 render::WorldCamera DriveScreen::make_camera() const {
     render::WorldCamera camera{};
     const drive::VehicleState* state = player();
@@ -862,6 +889,8 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     stats.drawn_triangles += player_drawn;
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
+    const std::size_t rival_drawn = render_rival(target, camera, backend);
+    stats.drawn_triangles += rival_drawn;
     const std::size_t police_drawn = render_police(target, camera, backend);
     stats.drawn_triangles += police_drawn;
     const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
@@ -870,7 +899,9 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
         race != nullptr ? race->route_distance : 0.0f,
         race != nullptr ? race->next_gate_index : 0u,
         telemetry_.simulation.traffic_count,
-        telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable};
+        telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable,
+        race_opponent_runtime.state().route_distance,
+        rival_active()};
     std::size_t rear_mirror_agents = 0;
     if (backend.submit_overlay != nullptr) {
         std::memset(hud_overlay_pixels, 0, sizeof(hud_overlay_pixels));
@@ -902,6 +933,11 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.texture_misses = world_scene.textures().lookup_misses();
     telemetry_.player_drawn_triangles = player_drawn;
     telemetry_.traffic_drawn_triangles = traffic_drawn;
+    telemetry_.rival_drawn_triangles = rival_drawn;
+    telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
+    telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
+    telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
+    telemetry_.rival_status = race_opponent_runtime.state().status;
     telemetry_.police_drawn_triangles = police_drawn;
     telemetry_.pursuit_units = pursuit_runtime.active_count();
     telemetry_.pursuit_heat = pursuit_runtime.state().heat;
@@ -1168,6 +1204,104 @@ std::size_t DriveScreen::render_player_vehicle(
                                          primitive.color, primitive.texture);
         if (touched) {
             ++drawn;
+        }
+    }
+    return drawn;
+}
+
+std::size_t DriveScreen::render_rival(
+    render::RasterTarget target, const render::WorldCamera& camera,
+    render::RenderBackend backend) {
+    if (!rival_started_ || !race_opponent_runtime.active()) {
+        return 0;
+    }
+    const drive::RaceOpponentState& state = race_opponent_runtime.state();
+    const float forward_x = std::sin(state.vehicle.yaw);
+    const float forward_y = std::cos(state.vehicle.yaw);
+    const float side_x = forward_y;
+    const float side_y = -forward_x;
+    constexpr float half_width = 0.78f;
+    constexpr float half_length = 1.85f;
+    constexpr float body_height = 0.48f;
+    const float cx = state.vehicle.position.x;
+    const float cy = state.vehicle.position.y;
+    const float cz = state.vehicle.position.z + body_height;
+    const float points[4][3] = {
+        {cx + forward_x * half_length + side_x * half_width,
+         cy + forward_y * half_length + side_y * half_width, cz},
+        {cx + forward_x * half_length - side_x * half_width,
+         cy + forward_y * half_length - side_y * half_width, cz},
+        {cx - forward_x * half_length - side_x * half_width,
+         cy - forward_y * half_length - side_y * half_width, cz},
+        {cx - forward_x * half_length + side_x * half_width,
+         cy - forward_y * half_length + side_y * half_width, cz},
+    };
+    render::ScreenVertex projected[4]{};
+    bool visible = true;
+    for (unsigned vertex = 0; vertex < 4u; ++vertex) {
+        visible = visible && project_world_point(
+            camera, points[vertex], projected[vertex]);
+    }
+    if (!visible) return 0;
+    render::RenderPrimitive batch[3]{};
+    const render::ScreenVertex body_a[3] = {
+        projected[0], projected[1], projected[2]};
+    const render::ScreenVertex body_b[3] = {
+        projected[0], projected[2], projected[3]};
+    batch[0].vertices[0] = body_a[0];
+    batch[0].vertices[1] = body_a[1];
+    batch[0].vertices[2] = body_a[2];
+    batch[0].color = 0xffa81f2au;
+    batch[0].material = 0x8f00u;
+    batch[0].depth = (body_a[0].depth + body_a[1].depth +
+                      body_a[2].depth) / 3.0f;
+    batch[1].vertices[0] = body_b[0];
+    batch[1].vertices[1] = body_b[1];
+    batch[1].vertices[2] = body_b[2];
+    batch[1].color = 0xff7d1721u;
+    batch[1].material = 0x8f01u;
+    batch[1].depth = (body_b[0].depth + body_b[1].depth +
+                      body_b[2].depth) / 3.0f;
+    const float roof_z = state.vehicle.position.z + 1.02f;
+    const float roof_half = 0.22f;
+    const float roof_points[4][3] = {
+        {cx + side_x * roof_half, cy + side_y * roof_half, roof_z},
+        {cx - side_x * roof_half, cy - side_y * roof_half, roof_z},
+        {cx - side_x * roof_half + forward_x * 0.42f,
+         cy - side_y * roof_half + forward_y * 0.42f, roof_z},
+        {cx + side_x * roof_half + forward_x * 0.42f,
+         cy + side_y * roof_half + forward_y * 0.42f, roof_z},
+    };
+    render::ScreenVertex roof[4]{};
+    bool roof_visible = true;
+    for (unsigned vertex = 0; vertex < 4u; ++vertex) {
+        roof_visible = roof_visible && project_world_point(
+            camera, roof_points[vertex], roof[vertex]);
+    }
+    std::size_t batch_count = 2;
+    if (roof_visible) {
+        batch[2].vertices[0] = roof[0];
+        batch[2].vertices[1] = roof[1];
+        batch[2].vertices[2] = roof[2];
+        batch[2].color = 0xfff2d34fu;
+        batch[2].material = 0x8f10u;
+        batch[2].depth = (roof[0].depth + roof[1].depth +
+                          roof[2].depth) / 3.0f;
+        batch_count = 3;
+    }
+    std::size_t drawn = 0;
+    if (backend.submit_batch != nullptr) {
+        const std::size_t submitted = backend.submit_batch(
+            backend.context, batch, batch_count);
+        drawn = submitted > batch_count ? batch_count : submitted;
+    } else {
+        for (std::size_t index = 0; index < batch_count; ++index) {
+            const render::RenderPrimitive& primitive = batch[index];
+            const bool touched = backend.submit != nullptr
+                ? backend.submit(backend.context, primitive)
+                : render::rasterize_triangle(
+                    target, primitive.vertices, primitive.color);
+            if (touched) ++drawn;
         }
     }
     return drawn;
