@@ -194,11 +194,12 @@ presupuesto de memoria por tile separado para Vita3K.
   para las referencias activas; la posición sigue marcada como provisional
   hasta implementar el conversor de instancias original. Los presets completos
   de oponente quedan separados.
-- `CareerStore` ya cubre la base de persistencia que el port de referencia
-  resolvía en el menú: dos archivos alternos, secuencia monotónica, CRC32 y
-  lectura de respaldo. La integración con el alias y los controles del menú
-  Vita queda como una capa de aplicación; `CareerRuntime` sigue siendo el
-  dueño de la progresión para que una escritura no pueda alterar la física.
+- `CareerStore` cubre la persistencia que el port de referencia resolvía en el
+  menú: dos archivos alternos, secuencia monotónica, CRC32, cinco mejores
+  tiempos y lectura de respaldo. `DriveScreen` deriva `save` junto al pack,
+  restaura sólo estados de menú y guarda la transición con el tiempo medido por
+  `RaceRuntime`; `CareerRuntime` sigue siendo el dueño de la progresión para
+  que una escritura no pueda alterar la física.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.
