@@ -794,7 +794,7 @@ void test_traffic_vehicle_pack() {
         values[2] = 0.36f;
         values[12] = 0.3022f;
         metadata.write(reinterpret_cast<const char*>(values), sizeof(values));
-        const std::uint8_t part = 0;
+        const std::uint8_t part = 2;
         metadata.write(reinterpret_cast<const char*>(&part), sizeof(part));
     }
     std::vector<std::uint32_t> atlas(512u * 512u, 0xff405060u);
@@ -805,15 +805,17 @@ void test_traffic_vehicle_pack() {
                                                    sizeof(std::uint32_t)));
     }
     nfsmw::drive::TrafficVehicleTriangle storage[2]{};
+    std::uint8_t part_storage[2]{};
     std::vector<std::uint32_t> pixels(512u * 512u);
     nfsmw::drive::TrafficVehiclePack pack(
-        storage, 2, pixels.data(), pixels.size());
+        storage, 2, pixels.data(), pixels.size(), part_storage, 2);
     assert(pack.load(root.string().c_str()));
     assert(pack.loaded() && pack.triangle_count() == 1);
     assert(pack.triangles()[0].color == source.color);
     assert(pack.atlas_width() == 512u && pack.atlas_height() == 512u);
     assert(std::fabs(pack.metadata().wheel_pivots[0] - 0.72f) < 0.0001f);
     assert(std::fabs(pack.metadata().wheel_radius - 0.3022f) < 0.0001f);
+    assert(pack.part(0) == 2u);
 
     {
         std::ofstream invalid(root / "car.nfc", std::ios::binary);
