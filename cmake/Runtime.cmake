@@ -85,6 +85,7 @@ endif()
 
 add_library(nfsmw_drive_runtime STATIC
     src/drive/drive_runtime.cpp
+    src/drive/drive_scene.cpp
 )
 target_include_directories(nfsmw_drive_runtime PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(nfsmw_drive_runtime PUBLIC nfsmw_drive nfsmw_world)

@@ -122,6 +122,9 @@ presupuesto de memoria por tile separado para Vita3K.
 
 ### 5. Conducción, carrera y tráfico
 
+- `DriveScene` ya enlaza `DriveRuntime` con `WorldScene`: el ciclo de
+  conducción comparte streaming, consulta de suelo y render texturizado. La
+  app solo debe suministrar el mapa de carrera, los agentes y sus pools.
 - Conectar `DriveRuntime` al suelo del tile y reutilizar la caché de
   superficies para física y tráfico.
 - Resolver rutas NFTR/NFR1, puertas, checkpoints y HUD con el mismo ciclo de

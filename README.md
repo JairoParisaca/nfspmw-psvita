@@ -172,6 +172,9 @@ residencia no depende de un lector alternativo. El siguiente paso es conectar
 esta instancia al ciclo de pantalla Vita y al backend GXM/vita2d. `WorldScene`
 ya ofrece esa composición con `open`, `update`, `render` y `ground`, manteniendo
 los pools de memoria fuera de la clase para que Vita defina su presupuesto.
+`DriveScene` añade la misma frontera para conducción: conecta `DriveRuntime`,
+`RaceRuntime` y `TrafficSimulation` al mundo sin duplicar streaming ni el
+callback de materiales.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
