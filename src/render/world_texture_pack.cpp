@@ -229,11 +229,16 @@ unsigned WorldTextureCache::prepare(unsigned budget) {
 }
 
 TextureView WorldTextureCache::lookup(std::uint32_t id) {
-    if (!cache_.resident(id)) {
-        if (!cache_.request(id, 0.0f) || cache_.prepare(1u) == 0u) {
-            ++lookup_misses_;
-            return {};
-        }
+    // Mark resident entries as wanted too. This prevents a texture already
+    // used earlier in the frame from being evicted while another material is
+    // prepared later in the same render pass.
+    if (!cache_.request(id, 0.0f)) {
+        ++lookup_misses_;
+        return {};
+    }
+    if (!cache_.resident(id) && cache_.prepare(1u) == 0u) {
+        ++lookup_misses_;
+        return {};
     }
     const TextureView result = WorldTexturePack::view(cache_.get(id));
     if (result.pixels == nullptr) {
