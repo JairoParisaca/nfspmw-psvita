@@ -770,6 +770,16 @@ void test_traffic_vehicle_pack() {
     }
     pack.clear();
     assert(!pack.load(root.string().c_str()));
+    {
+        nfsmw::drive::TrafficVehicleTriangle invalid = source;
+        invalid.position[0] = 1000000.0f;
+        std::ofstream mesh(root / "car.nfc", std::ios::binary);
+        mesh.write("NFCT", 4);
+        write_binary(mesh, static_cast<std::uint32_t>(1));
+        write_binary(mesh, static_cast<std::uint32_t>(1));
+        mesh.write(reinterpret_cast<const char*>(&invalid), sizeof(invalid));
+    }
+    assert(!pack.load(root.string().c_str()));
     std::filesystem::remove_all(root);
 }
 

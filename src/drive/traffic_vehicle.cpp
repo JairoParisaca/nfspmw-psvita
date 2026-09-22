@@ -2,6 +2,7 @@
 
 #include "nfsmw/platform/file.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -108,6 +109,24 @@ bool TrafficVehiclePack::load(const char* model_directory) {
     }
     std::memcpy(triangles_, mesh_bytes + kHeader,
                 static_cast<std::size_t>(count) * 64u);
+    // Generated packs are trusted only after their scalar data has been
+    // checked. This keeps a malformed asset from injecting NaN/inf into the
+    // projection and rasterizer hot paths on the Vita.
+    for (std::size_t index = 0; index < count; ++index) {
+        const TrafficVehicleTriangle& triangle = triangles_[index];
+        for (float value : triangle.position) {
+            if (!std::isfinite(value) || std::fabs(value) > 100000.0f) {
+                clear();
+                return false;
+            }
+        }
+        for (float value : triangle.uv) {
+            if (!std::isfinite(value) || std::fabs(value) > 16.0f) {
+                clear();
+                return false;
+            }
+        }
+    }
 
     constexpr unsigned kAtlasWidth = 512;
     constexpr unsigned kAtlasHeight = 512;
