@@ -655,6 +655,7 @@ std::size_t DriveScreen::render_traffic(
         if (agent == nullptr || !agent->active) {
             continue;
         }
+        const std::size_t agent_drawn_before = drawn;
         const drive::TrafficVehiclePack& model = traffic_vehicle_models[
             agent->model % kTrafficVehicleModelCapacity];
         if (model.loaded()) {
@@ -725,7 +726,13 @@ std::size_t DriveScreen::render_traffic(
                     }
                 }
             }
-            continue;
+            // A model can be outside the near/far range while its simulation
+            // slot is still active. Fall through to the compact billboard in
+            // that case so traffic never disappears solely because a mesh
+            // LOD has no visible triangle for this camera.
+            if (drawn != agent_drawn_before) {
+                continue;
+            }
         }
         const float forward_x = std::sin(agent->vehicle.yaw);
         const float forward_y = std::cos(agent->vehicle.yaw);

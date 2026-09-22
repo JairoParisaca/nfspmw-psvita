@@ -125,56 +125,61 @@ bool TrafficSimulation::spawn_auto(const VehicleState& player,
     const std::size_t start = static_cast<std::size_t>(seed % count);
     const std::size_t candidates = std::min<std::size_t>(
         count, static_cast<std::size_t>(config.max_candidates));
-    for (std::size_t offset = 0; offset < candidates; ++offset) {
-        const std::size_t index = (start + offset) % count;
-        const TrafficRoad* road = graph_->road(index);
-        if (road == nullptr || graph_->next_index(index) == kNoTrafficRoad) {
-            continue;
-        }
-        Point3 position{};
-        if (!graph_->sample(index, 0.5f, config.lane_offset, position)) {
-            continue;
-        }
-        const float dx = position.x - player.position.x;
-        const float dy = position.y - player.position.y;
-        const float distance = std::hypot(dx, dy);
-        if (!std::isfinite(distance) || distance < config.min_distance ||
-            distance > config.max_distance ||
-            std::fabs(position.z - player.position.z) >
-                config.max_vertical_delta) {
-            continue;
-        }
-        const float forward = dx * std::sin(player.yaw) +
-                              dy * std::cos(player.yaw);
-        if (forward > distance * 0.25f && distance < 125.0f) {
-            continue;
-        }
-        bool clear = true;
-        for (std::size_t i = 0; i < capacity_; ++i) {
-            if (agents_[i].active &&
-                distance_xy(position, agents_[i].vehicle.position) <
-                    config.clearance) {
-                clear = false;
-                break;
-            }
-        }
-        if (!clear) {
-            continue;
-        }
-        if (ground != nullptr) {
-            float z = position.z;
-            if (!ground(ground_context, position.x, position.y, position.z,
-                        &z) || !std::isfinite(z) ||
-                std::fabs(z - position.z) > 1.5f) {
+    // Prefer candidates in the player's forward hemisphere so Quick Race
+    // presents traffic immediately. A second pass preserves the old
+    // deterministic fallback when the local road graph has no forward lane.
+    for (unsigned direction_pass = 0; direction_pass < 2; ++direction_pass) {
+        for (std::size_t offset = 0; offset < candidates; ++offset) {
+            const std::size_t index = (start + offset) % count;
+            const TrafficRoad* road = graph_->road(index);
+            if (road == nullptr || graph_->next_index(index) == kNoTrafficRoad) {
                 continue;
             }
-            position.z = z;
+            Point3 position{};
+            if (!graph_->sample(index, 0.5f, config.lane_offset, position)) {
+                continue;
+            }
+            const float dx = position.x - player.position.x;
+            const float dy = position.y - player.position.y;
+            const float distance = std::hypot(dx, dy);
+            if (!std::isfinite(distance) || distance < config.min_distance ||
+                distance > config.max_distance ||
+                std::fabs(position.z - player.position.z) >
+                    config.max_vertical_delta) {
+                continue;
+            }
+            const float forward = dx * std::sin(player.yaw) +
+                                  dy * std::cos(player.yaw);
+            if (direction_pass == 0 && forward < 0.0f) {
+                continue;
+            }
+            bool clear = true;
+            for (std::size_t i = 0; i < capacity_; ++i) {
+                if (agents_[i].active &&
+                    distance_xy(position, agents_[i].vehicle.position) <
+                        config.clearance) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (!clear) {
+                continue;
+            }
+            if (ground != nullptr) {
+                float z = position.z;
+                if (!ground(ground_context, position.x, position.y, position.z,
+                            &z) || !std::isfinite(z) ||
+                    std::fabs(z - position.z) > 1.5f) {
+                    continue;
+                }
+                position.z = z;
+            }
+            if (!spawn(index, 0.5f, config.lane_offset, config.speed, model)) {
+                return false;
+            }
+            agents_[free_slot_index].vehicle.position.z = position.z;
+            return true;
         }
-        if (!spawn(index, 0.5f, config.lane_offset, config.speed, model)) {
-            return false;
-        }
-        agents_[free_slot_index].vehicle.position.z = position.z;
-        return true;
     }
     return false;
 }
