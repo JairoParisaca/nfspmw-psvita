@@ -151,13 +151,14 @@ versión 3 y mantiene el límite externo en 768 MiB sin cambiar la API de
 `WorldRuntime`.
 
 El extractor `tools/original_world_texture_pack.py` prepara el atlas NFTP
-desde los BPACK del juego. En la instalación local encontró 3.090 de los
-3.116 hashes del mundo, generó 186.508.288 bytes RGBA8 a 128 px y dejó los 26
-hashes restantes marcados como ausentes porque esta copia no contiene un TPK
-decodificable para ellos. El resultado queda en
-`$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v3`; se busca por hash
-exacto en `TRACKS`, `GLOBAL` y el resto de contenedores para poder completar
-recursos compartidos sin mezclar texturas de vehículos.
+desde los BPACK del juego. Busca por hash exacto en `TRACKS`, `GLOBAL` y el
+resto de contenedores, y también intenta los registros comprimidos JDLZ/HUFF
+con límites de tamaño antes de dejar un material en diagnóstico. En la
+instalación local encontró 3.090 de los 3.116 hashes del mundo, generó
+186.508.288 bytes RGBA8 a 128 px y dejó 26 hashes ausentes porque esta copia
+no contiene un recurso de mundo decodificable para ellos. El resultado
+validado queda en
+`$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed-standalone`.
 
 La primera capa del streamer está en `nfsmw_stream_cache_test`: usa una cola
 priorizada (`High`, `Normal`, `Low`) y una caché LRU con presupuesto fijo en

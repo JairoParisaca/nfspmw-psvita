@@ -81,10 +81,11 @@ separada evita volver a recorrer el BUN.
 
 `tools/original_world_texture_pack.py` añade el atlas externo NFTP que consume
 esos IDs: extrae DXT1/DXT3/DXT5, BGRA y paletas a RGBA8 reducido, limita cada
-imagen a 64 o 128 px y busca por hash exacto en todos los contenedores del
-juego. La instalación analizada entrega 3.090 de 3.116 materiales del mundo
-(186.508.288 bytes a 128 px); los 26 faltantes quedan registrados para no
-confundir una ausencia de datos con una textura válida. `package_vita.sh`
+imagen a 64 o 128 px, intenta tablas comprimidas JDLZ/HUFF con límites y busca
+por hash exacto en todos los contenedores del juego. La instalación analizada
+entrega 3.090 de 3.116 materiales del mundo (186.508.288 bytes a 128 px); los
+26 faltantes quedan registrados para no confundir una ausencia de datos con
+una textura válida. `package_vita.sh`
 puede copiar este atlas a `nfsmw/WORLD/TEXTURES` mediante
 `NFSMW_WORLD_TEXTURE_ROOT`.
 
