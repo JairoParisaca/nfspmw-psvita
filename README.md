@@ -45,8 +45,8 @@ El renderer expone además `RenderBackend`: el host conserva el rasterizador de
 diagnóstico y Vita3K puede consumir la misma cola desde un backend GXM/vita2d.
 El adaptador opcional `src/platform/vita/render_backend.cpp` mantiene una
 caché fija de 32 texturas y envía lotes de 64 triángulos; se habilita al
-configurar Vita con `-DNFSMW_VITA_GPU=ON` y vuelve al software si la reserva
-de vita2d falla.
+configurar Vita con `-DNFSMW_VITA_GPU=ON`, envía el HUD como overlay RGBA
+después de la cola 3D y vuelve al software si la reserva de vita2d falla.
 `TrafficGraph` ya valida el grafo `NFTR` de carreteras y permite muestrear
 carriles para NPC sin cargar el archivo completo ni mezclar tráfico con el
 renderer. `TrafficSimulation` sigue esos enlaces con anticipación limitada,
@@ -177,8 +177,9 @@ smoke usan la misma clase, por lo que el diagnóstico de aciertos, fallos y
 residencia no depende de un lector alternativo. `DriveScreen` ya conecta esta
 instancia al ciclo Quick Race de la aplicación Vita, mantiene los pools de
 memoria fuera de las fachadas y admite `open_at` para probar un pack generado
-desde el host. El siguiente paso es sustituir la rasterización de referencia
-por el backend GXM/vita2d manteniendo la misma cola `RenderBackend`.
+desde el host. El backend GXM/vita2d ya consume la misma cola `RenderBackend`
+y recibe el HUD como overlay, aunque su compilación ARM y medición en Vita3K
+quedan pendientes hasta disponer de VitaSDK.
 `DriveScene` añade la misma frontera para conducción: conecta `DriveRuntime`,
 `RaceRuntime` y `TrafficSimulation` al mundo sin duplicar streaming ni el
 callback de materiales.

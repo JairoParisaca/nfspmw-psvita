@@ -153,9 +153,11 @@ La ruta Vita de GPU ya tiene un adaptador opcional en
 `src/platform/vita/render_backend.cpp`. `VitaRenderBackend` consume la misma
 cola `RenderBackend`, mantiene una caché fija de 32 texturas, agrupa lotes de
 64 triángulos y traduce el depth reciprocal del renderer portable. El ejecutable
-lo activa con `NFSMW_VITA_GPU=ON`; si `vita2d_init_advanced` falla, la pantalla
-conserva el renderer de software. La compilación ARM y la medición en Vita3K
-siguen pendientes porque esta estación no tiene VitaSDK configurado.
+lo activa con `NFSMW_VITA_GPU=ON`. `DriveScreen` envía el HUD como overlay RGBA
+después de la cola 3D, con el mismo retículo de diagnóstico del smoke host; si
+`vita2d_init_advanced` falla, la pantalla conserva el renderer de software. La
+compilación ARM y la medición en Vita3K siguen pendientes porque esta estación
+no tiene VitaSDK configurado.
 
 ## Integración con la instalación PC real
 

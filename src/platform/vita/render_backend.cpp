@@ -78,6 +78,12 @@ void VitaRenderBackend::release_textures() {
         }
         slot = {};
     }
+    if (overlay_texture_ != nullptr) {
+        vita2d_free_texture(static_cast<vita2d_texture*>(overlay_texture_));
+        overlay_texture_ = nullptr;
+    }
+    overlay_width_ = 0;
+    overlay_height_ = 0;
 }
 
 void VitaRenderBackend::shutdown() {
@@ -200,6 +206,64 @@ bool VitaRenderBackend::submit_one(void* context,
     return backend != nullptr && backend->draw(primitive);
 }
 
+void VitaRenderBackend::draw_overlay(const std::uint32_t* pixels,
+                                     unsigned width, unsigned height,
+                                     unsigned pitch) {
+    if (!drawing_ || pixels == nullptr || width == 0 || height == 0 ||
+        pitch < width) {
+        return;
+    }
+    if (overlay_texture_ == nullptr || overlay_width_ != width ||
+        overlay_height_ != height) {
+        if (overlay_texture_ != nullptr) {
+            vita2d_free_texture(
+                static_cast<vita2d_texture*>(overlay_texture_));
+        }
+        overlay_texture_ = vita2d_create_empty_texture(width, height);
+        overlay_width_ = width;
+        overlay_height_ = height;
+    }
+    auto* texture = static_cast<vita2d_texture*>(overlay_texture_);
+    if (texture == nullptr) {
+        return;
+    }
+    auto* destination = static_cast<std::uint32_t*>(
+        vita2d_texture_get_datap(texture));
+    const unsigned stride = vita2d_texture_get_stride(texture) / sizeof(
+        std::uint32_t);
+    if (destination == nullptr || stride < width) {
+        return;
+    }
+    for (unsigned row = 0; row < height; ++row) {
+        std::memcpy(destination + static_cast<std::size_t>(row) * stride,
+                    pixels + static_cast<std::size_t>(row) * pitch,
+                    static_cast<std::size_t>(width) * sizeof(std::uint32_t));
+    }
+    const vita2d_texture_vertex vertices[6] = {
+        {0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+        {static_cast<float>(width), 0.0f, 0.0f, 1.0f, 0.0f},
+        {0.0f, static_cast<float>(height), 0.0f, 0.0f, 1.0f},
+        {static_cast<float>(width), 0.0f, 0.0f, 1.0f, 0.0f},
+        {static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f,
+         1.0f},
+        {0.0f, static_cast<float>(height), 0.0f, 0.0f, 1.0f},
+    };
+    set_depth_state(false, false);
+    vita2d_draw_array_textured(texture, SCE_GXM_PRIMITIVE_TRIANGLES,
+                               vertices, 6, 0xffffffffu);
+    set_depth_state(true, true);
+}
+
+void VitaRenderBackend::submit_overlay(void* context,
+                                       const std::uint32_t* pixels,
+                                       unsigned width, unsigned height,
+                                       unsigned pitch) {
+    auto* backend = static_cast<VitaRenderBackend*>(context);
+    if (backend != nullptr) {
+        backend->draw_overlay(pixels, width, height, pitch);
+    }
+}
+
 std::size_t VitaRenderBackend::submit_batch(
     void* context, const render::RenderPrimitive* primitives,
     std::size_t count) {
@@ -275,7 +339,8 @@ std::size_t VitaRenderBackend::submit_batch(
 
 render::RenderBackend VitaRenderBackend::backend() {
     return {&VitaRenderBackend::submit_one, this,
-            &VitaRenderBackend::submit_batch};
+            &VitaRenderBackend::submit_batch,
+            &VitaRenderBackend::submit_overlay};
 }
 
 } // namespace nfsmw::vita

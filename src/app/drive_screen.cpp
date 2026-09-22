@@ -35,6 +35,7 @@ alignas(64) world::TileSlot tile_slots[kTileSlots];
 alignas(64) render::RenderPrimitive render_queue[kRenderQueueCapacity];
 alignas(64) render::TextureCacheEntry texture_entries[kTextureEntries];
 alignas(64) float depth_buffer[kScreenWidth * kScreenHeight];
+alignas(64) std::uint32_t hud_overlay_pixels[kScreenWidth * kScreenHeight];
 alignas(64) drive::TrafficRoad traffic_roads[kTrafficRoadCapacity];
 alignas(16) drive::TrafficAgent traffic_agents[kTrafficAgentCapacity];
 alignas(16) drive::TrafficGraph traffic_graph(traffic_roads,
@@ -624,13 +625,30 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     const std::size_t traffic_drawn = render_traffic(target, camera, backend);
     stats.drawn_triangles += traffic_drawn;
     const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
-    render_drive_hud(target, {
+    const DriveHudState hud_state{
         player(), race_route.loaded() ? &race_route : nullptr,
         race != nullptr ? race->route_distance : 0.0f,
         race != nullptr ? race->next_gate_index : 0u,
         telemetry_.simulation.traffic_count,
-        telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable,
-    });
+        telemetry_.simulation.status != drive::DriveFrameStatus::WorldUnavailable};
+    if (backend.submit_overlay != nullptr) {
+        std::memset(hud_overlay_pixels, 0, sizeof(hud_overlay_pixels));
+        render::RasterTarget overlay_target{
+            hud_overlay_pixels, nullptr, width_, height_, width_};
+        render_drive_hud(overlay_target, hud_state);
+        // Keep the first GPU smoke unmistakable even when the selected spawn
+        // tile has no visible scenery in its near plane.
+        const unsigned overlay_cx = width_ / 2u;
+        const unsigned overlay_cy = height_ / 2u;
+        if (overlay_cx < width_ && overlay_cy < height_) {
+            hud_overlay_pixels[static_cast<std::size_t>(overlay_cy) * width_ +
+                              overlay_cx] = 0xffffffffu;
+        }
+        backend.submit_overlay(backend.context, hud_overlay_pixels, width_,
+                               height_, width_);
+    } else {
+        render_drive_hud(target, hud_state);
+    }
     ++telemetry_.frame_index;
     telemetry_.render = stats;
     telemetry_.resident_tiles = world_scene.runtime().stream().resident_count();

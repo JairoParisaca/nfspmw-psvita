@@ -126,7 +126,10 @@ presupuesto de memoria por tile separado para Vita3K.
   Vita2D: cachea 32 atlas RGBA, sube lotes de 64 triángulos y convierte el
   depth reciprocal del renderer portable a Z normalizado de GPU. Se activa con
   `NFSMW_VITA_GPU=ON`; si la reserva GXM falla, `DriveScreen` mantiene el
-  backend de software. Falta compilarlo con VitaSDK y medirlo en Vita3K.
+  backend de software. El HUD se rasteriza en un overlay RGBA separado y se
+  presenta después de la cola 3D, por lo que la ruta GPU conserva la misma
+  información de conducción que el renderer de host. Falta compilarlo con
+  VitaSDK y medirlo en Vita3K.
 
 ### 5. Conducción, carrera y tráfico
 

@@ -42,12 +42,20 @@ private:
     static std::size_t submit_batch(void* context,
                                     const render::RenderPrimitive* primitives,
                                     std::size_t count);
+    static void submit_overlay(void* context, const std::uint32_t* pixels,
+                               unsigned width, unsigned height,
+                               unsigned pitch);
     bool draw(const render::RenderPrimitive& primitive);
+    void draw_overlay(const std::uint32_t* pixels, unsigned width,
+                      unsigned height, unsigned pitch);
     void* texture_for(render::TextureView view);
     void release_textures();
 
     static constexpr std::size_t kTextureSlots = 32;
     TextureSlot texture_slots_[kTextureSlots]{};
+    void* overlay_texture_ = nullptr;
+    unsigned overlay_width_ = 0;
+    unsigned overlay_height_ = 0;
     std::uint64_t frame_index_ = 0;
     std::size_t uploaded_textures_ = 0;
     bool ready_ = false;
