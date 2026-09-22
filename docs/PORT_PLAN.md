@@ -117,17 +117,18 @@ presupuesto de memoria por tile separado para Vita3K.
   mantiene bajo un presupuesto LRU compartido con el render. El smoke y el
   probe usan esta misma ruta; queda conectar la instancia a la pantalla Vita
   y al backend GXM/vita2d.
-- Integrar culling por esfera, clipping near/far y `TriangleBudget` antes de
-  enviar la cola al backend.
-- Medir el backend GXM/vita2d en Vita3K antes de declararlo terminado.
+- El culling por esfera, clipping near/far y `TriangleBudget` ya se aplican
+  antes de alimentar `RenderQueue`; falta medir su coste en el backend Vita.
+- Conectar `WorldScene` al ciclo de pantalla de conducción y sustituir el
+  backend de software por un adaptador GXM/vita2d medido en Vita3K.
 
 ### 5. Conducción, carrera y tráfico
 
 - `DriveScene` ya enlaza `DriveRuntime` con `WorldScene`: el ciclo de
   conducción comparte streaming, consulta de suelo y render texturizado. La
   app solo debe suministrar el mapa de carrera, los agentes y sus pools.
-- Conectar `DriveRuntime` al suelo del tile y reutilizar la caché de
-  superficies para física y tráfico.
+- `DriveRuntime` ya consulta el suelo residente mediante `DriveScene`; falta
+  poblar la ruta real y validar superficies durante una conducción completa.
 - Resolver rutas NFTR/NFR1, puertas, checkpoints y HUD con el mismo ciclo de
   actualización fijo.
 - Añadir colisiones y tráfico de forma incremental, manteniendo pruebas host
@@ -146,5 +147,6 @@ confundir una pantalla dibujada con un mundo jugable.
 El objetivo no es copiar el pack privado de Karl, sino superar su base de
 desarrollo en reproducibilidad: datos originales indexados por rango, formatos
 validados, conversión propia, streaming con presupuestos explícitos, renderer
-portable y una ruta Vita medible. Cuando la fase 3 genere un pack válido, la
-ventaja será funcional además de arquitectónica.
+portable y una ruta Vita medible. La geometría, UV, materiales, cachés y
+fachadas de mundo/conducción ya están validadas en host; la ventaja pendiente
+es llevar esa misma composición a la pantalla Vita y medirla en Vita3K.

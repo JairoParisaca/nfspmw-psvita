@@ -27,11 +27,11 @@ tráfico, carreras, colisiones y su ruta GXM/vita2d. Esta copia ya supera su
 organización de recursos y la cobertura portable del pipeline: conserva los
 lectores BUN/BIN/TPK/FNG originales, separa plataforma de dominio, valida el
 pack espacial antes de asignar memoria, tiene pruebas host para cada frontera y
-ofrece `WorldRuntime` para unir streaming y dibujo sin depender del SDK. La
-ventaja buscada aquí es que cada avance del port pueda probarse y sustituirse
-por backend sin romper las pantallas existentes. La integración pendiente para
-alcanzar una superioridad completa es conectar esta escena con la lógica de
-conducción y subir la cola al backend Vita medido en Vita3K.
+ofrece `WorldScene`/`DriveScene` para unir streaming, texturas y conducción sin
+depender del SDK. La ventaja buscada aquí es que cada avance del port pueda
+probarse y sustituirse por backend sin romper las pantallas existentes. La
+integración pendiente para alcanzar una superioridad completa es conectar esas
+fachadas a la pantalla Vita y subir la cola al backend Vita medido en Vita3K.
 
 ## Qué se aprovechó del repositorio de referencia
 
@@ -79,6 +79,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   la vida útil de los payloads y expone sólo `update` y `render` a la capa de
   aplicación. Los arrays de slots y de cola siguen siendo del llamador para
   elegir explícitamente la memoria de Vita.
+- `WorldTexturePack` lee el atlas NFTP por ID y `WorldTextureCache` comparte el
+  presupuesto LRU con el renderer. `WorldScene` compone ambos con el runtime
+  geométrico, y `DriveScene` añade conducción, carrera y tráfico sin duplicar
+  callbacks ni ownership de memoria.
 - `drive/vehicle_simulation` reproduce la integración de conducción de la
   referencia con límites explícitos, subpasos fijos, aceleración, frenado,
   nitro, giro y grip. Sólo depende de un callback de suelo, por lo que puede
@@ -208,12 +212,12 @@ siguen siendo externos y no se copian al repositorio.
 
 ## Próximas piezas recomendadas
 
-1. Convertir la carga de `GEOMETRY.BIN` en una lista de submallas persistente y
-   añadir culling por caja/frustum antes de alimentar `RenderQueue`.
-2. Implementar el callback de materiales que resuelve IDs del pack mediante
-   `TextureCache` y los decodificadores TPK ya existentes.
-3. Conectar `RenderQueue` a un backend GXM/vita2d y comparar en Vita3K el coste
-   de CPU, memoria de textura y tiempo de frame.
-4. Integrar `WorldRenderer` en la pantalla de conducción cuando el estado de
-   carrera y la cámara estén disponibles; mantener el rasterizador de software
-   como backend de diagnóstico.
+1. Conectar `WorldScene` a la pantalla de conducción Vita, aportando los pools
+   de slots, cola y texturas desde memoria estática o un allocator de Vita.
+2. Implementar un `RenderBackend` GXM/vita2d que consuma `RenderPrimitive` y
+   medir CPU, memoria de textura y tiempo de frame en Vita3K.
+3. Repartir `WorldTextureCache.prepare` y las lecturas de `TileStream` entre
+   frames o un worker de I/O, conservando los presupuestos y el orden de
+   actualización determinista.
+4. Completar la ruta NFTR/NFR1, checkpoints, HUD, colisiones y eventos con
+   pruebas host antes de conectarlos al ciclo de carrera.

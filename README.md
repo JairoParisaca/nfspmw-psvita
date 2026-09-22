@@ -31,11 +31,12 @@ host `render_pipeline` valida el presupuesto de triángulos y el depth testing
 del renderer portable, además de la cola ordenada, la caché de texturas y la
 residencia incremental de sectores. El lector `world.nfi/world.nfp` valida el
 pack espacial y `WorldRenderer` lo convierte en una escena acotada por frustum,
-clipping y presupuesto de triángulos antes de rasterizarla. El callback de
-materiales permite conectarlo al `TextureCache` y al backend Vita sin acoplar
-el formato de los recursos al renderer. `WorldRuntime` reúne lector, streaming
-y renderer en una interfaz de actualización y dibujo para la futura pantalla
-de conducción. La biblioteca `nfsmw_drive` añade física de vehículo con
+clipping y presupuesto de triángulos antes de rasterizarla. `WorldTexturePack`
+y `WorldTextureCache` resuelven los materiales por NFTP sin acoplar el formato
+de los recursos al renderer. `WorldScene` reúne lector, streaming, texturas y
+renderer en una interfaz de actualización y dibujo; `DriveScene` añade la
+misma frontera para la pantalla de conducción. La biblioteca `nfsmw_drive`
+añade física de vehículo con
 subpasos deterministas y lectura validada de rutas NFR1, sin incluir cabeceras
 del SDK. `RaceRuntime` conecta ambos módulos con un estado de carrera explícito
 (`Idle`, `Running`, `Finished`, `GroundMissing`) y mantiene el avance de gates
