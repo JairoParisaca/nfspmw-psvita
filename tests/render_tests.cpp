@@ -14,6 +14,7 @@
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
 #include "nfsmw/drive/opponent_profile.hpp"
+#include "nfsmw/drive/race_opponent_grid.hpp"
 #include "nfsmw/drive/race_opponent_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
@@ -1006,6 +1007,25 @@ void test_race_opponent_runtime() {
     assert(recovering.active());
     recovering.stop();
     assert(!recovering.active());
+
+    nfsmw::drive::EventDescriptor event{};
+    event.profile_valid = true;
+    event.opponent_preset_count = 2u;
+    std::strncpy(event.opponent_presets[0], "RAZORMUSTANG",
+                 sizeof(event.opponent_presets[0]) - 1u);
+    std::strncpy(event.opponent_presets[1], "MUSTANGGT",
+                 sizeof(event.opponent_presets[1]) - 1u);
+    nfsmw::drive::RaceOpponentGridRuntime grid;
+    assert(grid.start(route, &event));
+    assert(grid.count() == 2u && grid.active_count() == 2u);
+    assert(std::strcmp(grid.preset(0), "RAZORMUSTANG") == 0);
+    assert(std::strcmp(grid.preset(1), "MUSTANGGT") == 0);
+    for (unsigned frame = 0; frame < 5; ++frame) {
+        grid.update(player, 0.0f, 0.1f, flat_ground);
+    }
+    assert(grid.opponent(1) != nullptr && grid.opponent(1)->active());
+    grid.stop();
+    assert(grid.count() == 0u && grid.active_count() == 0u);
     std::filesystem::remove_all(root);
 }
 

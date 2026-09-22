@@ -26,6 +26,10 @@ struct RaceOpponentConfig {
     // time and remain zero when an older catalog has no NFP1 sidecar.
     float source_catchup_derivative = 0.0f;
     float source_catchup_integral = 0.0f;
+    // Fixed-grid placement offsets. They are applied to NFR1's authored
+    // opponent start and lateral lane, keeping the single-rival API intact.
+    float start_distance_offset = 0.0f;
+    float start_lateral_offset = 0.0f;
     unsigned max_curve_samples = 6;
 };
 

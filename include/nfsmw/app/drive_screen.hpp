@@ -55,6 +55,8 @@ struct DriveFrameTelemetry {
     float pursuit_heat = 0.0f;
     drive::PursuitStatus pursuit_status = drive::PursuitStatus::Inactive;
     std::size_t rival_drawn_triangles = 0;
+    std::size_t rival_count = 0;
+    std::size_t rival_active_count = 0;
     float rival_progress = 0.0f;
     float rival_speed = 0.0f;
     unsigned rival_recoveries = 0;
@@ -143,7 +145,8 @@ private:
                               render::RenderBackend backend);
     std::size_t render_rival(render::RasterTarget target,
                              const render::WorldCamera& camera,
-                             render::RenderBackend backend);
+                             render::RenderBackend backend,
+                             const drive::RaceOpponentState* state = nullptr);
     std::size_t render_event_barriers(render::RasterTarget target,
                                       const render::WorldCamera& camera,
                                       render::RenderBackend backend);

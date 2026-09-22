@@ -14,6 +14,10 @@ bool finite_point(const Point3& point) {
            std::isfinite(point.z);
 }
 
+float clamp_value(float value, float low, float high) {
+    return value < low ? low : value > high ? high : value;
+}
+
 RaceOpponentConfig sanitize_config(RaceOpponentConfig config) {
     if (config.max_speed <= 1.0f) config.max_speed = 36.0f;
     if (config.min_speed < 0.0f) config.min_speed = 8.0f;
@@ -41,6 +45,16 @@ RaceOpponentConfig sanitize_config(RaceOpponentConfig config) {
     if (config.source_catchup_integral > 10.0f) {
         config.source_catchup_integral = 10.0f;
     }
+    if (!std::isfinite(config.start_distance_offset)) {
+        config.start_distance_offset = 0.0f;
+    }
+    config.start_distance_offset = clamp_value(config.start_distance_offset,
+                                               -120.0f, 32.0f);
+    if (!std::isfinite(config.start_lateral_offset)) {
+        config.start_lateral_offset = 0.0f;
+    }
+    config.start_lateral_offset = clamp_value(config.start_lateral_offset,
+                                              -20.0f, 20.0f);
     if (config.max_curve_samples == 0u) config.max_curve_samples = 1u;
     return config;
 }
@@ -85,7 +99,8 @@ bool RaceOpponentRuntime::start(const RaceRoute& route) {
     }
     route_ = &route;
     const RaceRouteParameters& parameters = route.parameters();
-    const float start_distance = clamp(parameters.opponent_start, 0.0f,
+    const float start_distance = clamp(
+        parameters.opponent_start + config_.start_distance_offset, 0.0f,
                                        std::fmax(0.0f,
                                                  route.total_length() - 0.1f));
     Point3 position{};
@@ -94,10 +109,11 @@ bool RaceOpponentRuntime::start(const RaceRoute& route) {
         stop();
         return false;
     }
-    const float lateral = std::isfinite(parameters.opponent_lateral)
-        ? clamp(parameters.opponent_lateral, -20.0f, 20.0f) : 0.0f;
-    position.x += std::cos(yaw) * lateral;
-    position.y -= std::sin(yaw) * lateral;
+    const float lateral = (std::isfinite(parameters.opponent_lateral)
+        ? parameters.opponent_lateral : 0.0f) + config_.start_lateral_offset;
+    const float bounded_lateral = clamp(lateral, -20.0f, 20.0f);
+    position.x += std::cos(yaw) * bounded_lateral;
+    position.y -= std::sin(yaw) * bounded_lateral;
     state_ = {};
     state_.vehicle.position = position;
     state_.vehicle.yaw = yaw;

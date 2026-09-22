@@ -175,16 +175,19 @@ presupuesto de memoria por tile separado para Vita3K.
   al port de referencia: coloca el rival con los parámetros NFR1, conduce con
   el mismo integrador del jugador, reduce velocidad en curvas, cede cuando el
   jugador está delante y activa una recuperación reversible si se atasca.
-  `DriveScreen` lo inicia para Sprint/Circuit, lo dibuja con un fallback
-  procedural y expone progreso, velocidad y recuperaciones en la telemetría.
+  `drive/race_opponent_grid` compone hasta ocho de esos controladores a partir
+  de la lista `Opponents` del evento, con posiciones laterales y offsets de
+  distancia limitados. `DriveScreen` los inicia para Sprint/Circuit, los dibuja
+  con un fallback procedural y expone progreso, velocidad, recuperaciones y
+  cantidad activa en la telemetría.
 - `tools/original_event_catalog.py` verifica los identificadores de evento de
   `GLOBAL/gameplay.bin`, registra el offset, perfil y modo de texto que rodean
   cada registro y decodifica, con límites, las exportaciones VPAK de la clase
   `gameplay`. Genera `events.nfe`/`events.json` y el sidecar `events.nfp` bajo
   el directorio de trabajo. El sidecar conserva hasta ocho `PresetRide`,
   dificultad, habilidad, rendimiento mínimo y parámetros de catch-up sin copiar
-  el vault; la carrera usa el primero y deja la lista lista para una parrilla
-  multioponente.
+  el vault; la carrera usa el primero como rival principal y la parrilla
+  consume la lista completa.
   `drive/event_catalog` valida los registros con límites fijos y carga el
   sidecar sólo cuando está presente; los catálogos NFE1 antiguos siguen siendo
   válidos. `drive/opponent_profile` convierte esos campos de origen en una
@@ -232,8 +235,9 @@ presupuesto de memoria por tile separado para Vita3K.
   carretera. `original_traffic_pack.py --models MUSTANGGT SUPRA SLR` prepara
   modelos NFCT/NFAW acotados para RAZOR, RONNIE y BULL; `DriveScreen` elige el
   modelo por oponente desde `WORLD/OPPONENTS/` y conserva el rival procedural
-  si falta. Los presets de conducción individuales y el mapeo de barreras a
-  instancias del mundo siguen siendo extensiones separadas. `RaceRoute::project`
+  si falta. El tuning individual de cada miembro de la parrilla y el mapeo de
+  barreras a instancias del mundo siguen siendo extensiones separadas.
+  `RaceRoute::project`
   usa posición y orientación reales después de cada paso para mantener el
   progreso dentro de la rama correcta cuando el mundo corrige una pared.
 - El tráfico NFCT ya añade dos lámparas traseras procedurales cuando el NPC

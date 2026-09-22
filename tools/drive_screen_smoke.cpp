@@ -143,11 +143,13 @@ int main(int argc, char** argv) {
                 screen.event_catalog_loaded() ? 1u : 0u,
                 event != nullptr ? event->id : "none",
                 event != nullptr ? event->opponent : "none");
-    std::printf("rival_profile_loaded=%u preset=%s difficulty=%d skill=%d\n",
+    std::printf("rival_profile_loaded=%u preset=%s difficulty=%d skill=%d "
+                "rivals=%zu active=%zu\n",
                 telemetry.rival_profile_loaded ? 1u : 0u,
                 telemetry.rival_preset,
                 telemetry.rival_difficulty_level,
-                telemetry.rival_skill_level);
+                telemetry.rival_skill_level,
+                telemetry.rival_count, telemetry.rival_active_count);
     std::printf("event_barriers_loaded=%u count=%zu active=%zu\n",
                 telemetry.event_barriers_loaded ? 1u : 0u,
                 telemetry.event_barrier_count,

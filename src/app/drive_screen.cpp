@@ -2,6 +2,7 @@
 #include "nfsmw/app/drive_hud.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/opponent_profile.hpp"
+#include "nfsmw/drive/race_opponent_grid.hpp"
 #include "nfsmw/drive/traffic_vehicle.hpp"
 
 #include "nfsmw/assets/resources.hpp"
@@ -117,7 +118,9 @@ alignas(16) drive::CareerRuntime career_runtime;
 alignas(16) drive::PoliceUnit police_units[kPoliceUnitCapacity];
 alignas(16) drive::PursuitRuntime pursuit_runtime(
     police_units, kPoliceUnitCapacity, &traffic_graph);
-alignas(16) drive::RaceOpponentRuntime race_opponent_runtime;
+alignas(16) drive::RaceOpponentGridRuntime race_opponent_grid_runtime;
+drive::RaceOpponentRuntime& race_opponent_runtime =
+    race_opponent_grid_runtime.primary();
 
 alignas(64) world::WorldScene world_scene(
     tile_slots, kTileSlots, render_queue, kRenderQueueCapacity,
@@ -760,7 +763,7 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     pursuit_runtime.stop();
     pursuit_started_ = false;
-    race_opponent_runtime.stop();
+    race_opponent_grid_runtime.stop();
     rival_started_ = false;
     const drive::EventDescriptor* active_event = career_runtime.current_event();
     if (active_event != nullptr &&
@@ -776,11 +779,11 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     if (race_route.loaded() &&
         (active_event == nullptr || active_event->kind !=
             drive::EventKind::Pursuit)) {
-        race_opponent_runtime.set_config(
-            drive::opponent_config_for_event(active_event));
-        rival_started_ = race_opponent_runtime.start(race_route);
-        platform::log("[nfsmw-drive] race rival started=%u\n",
-                      rival_started_ ? 1u : 0u);
+        rival_started_ = race_opponent_grid_runtime.start(
+            race_route, active_event);
+        platform::log("[nfsmw-drive] race rivals started=%u count=%u\n",
+                      rival_started_ ? 1u : 0u,
+                      static_cast<unsigned>(race_opponent_grid_runtime.count()));
     }
     float spawn_ground = 0.0f;
     const bool spawn_grounded = world_scene.ground(
@@ -818,8 +821,7 @@ void DriveScreen::close() {
     traffic_graph.clear();
     pursuit_runtime.stop();
     pursuit_started_ = false;
-    race_opponent_runtime.stop();
-    race_opponent_runtime.set_config({});
+    race_opponent_grid_runtime.stop();
     rival_started_ = false;
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
@@ -854,7 +856,7 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     if (rival_started_ && active_player != nullptr) {
         const drive::RaceRuntimeState* race =
             drive_scene.runtime().race_state();
-        race_opponent_runtime.update(
+        race_opponent_grid_runtime.update(
             *active_player, race != nullptr ? race->route_distance : 0.0f,
             dt, world::WorldRuntime::ground_query, &world_scene.runtime());
     }
@@ -946,6 +948,8 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
     telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
+    telemetry_.rival_count = race_opponent_grid_runtime.count();
+    telemetry_.rival_active_count = race_opponent_grid_runtime.active_count();
     const drive::EventDescriptor* rival_event = career_runtime.current_event();
     telemetry_.rival_profile_loaded = rival_event != nullptr &&
         rival_event->profile_valid;
@@ -1183,6 +1187,17 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     stats.drawn_triangles += event_barriers_drawn;
     const std::size_t rival_drawn = render_rival(target, camera, backend);
     stats.drawn_triangles += rival_drawn;
+    std::size_t rival_grid_drawn = 0u;
+    for (std::size_t index = 1u; index < race_opponent_grid_runtime.count();
+         ++index) {
+        const drive::RaceOpponentRuntime* rival =
+            race_opponent_grid_runtime.opponent(index);
+        if (rival != nullptr && rival->active()) {
+            rival_grid_drawn += render_rival(target, camera, backend,
+                                             &rival->state());
+        }
+    }
+    stats.drawn_triangles += rival_grid_drawn;
     const std::size_t police_drawn = render_police(target, camera, backend);
     stats.drawn_triangles += police_drawn;
     const drive::RaceRuntimeState* race = drive_scene.runtime().race_state();
@@ -1226,10 +1241,12 @@ render::WorldRenderStats DriveScreen::render(render::RenderBackend backend) {
     telemetry_.player_drawn_triangles = player_drawn;
     telemetry_.traffic_drawn_triangles = traffic_drawn;
     telemetry_.event_barrier_drawn_triangles = event_barriers_drawn;
-    telemetry_.rival_drawn_triangles = rival_drawn;
+    telemetry_.rival_drawn_triangles = rival_drawn + rival_grid_drawn;
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
     telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
+    telemetry_.rival_count = race_opponent_grid_runtime.count();
+    telemetry_.rival_active_count = race_opponent_grid_runtime.active_count();
     telemetry_.rival_status = race_opponent_runtime.state().status;
     telemetry_.opponent_vehicle_loaded = opponent_vehicle_model.loaded();
     telemetry_.opponent_vehicle_triangles = opponent_vehicle_model.triangle_count();
@@ -1594,11 +1611,17 @@ std::size_t DriveScreen::render_event_barriers(
 
 std::size_t DriveScreen::render_rival(
     render::RasterTarget target, const render::WorldCamera& camera,
-    render::RenderBackend backend) {
-    if (!rival_started_ || !race_opponent_runtime.active()) {
+    render::RenderBackend backend, const drive::RaceOpponentState* override_state) {
+    if (override_state == nullptr &&
+        (!rival_started_ || !race_opponent_runtime.active())) {
         return 0;
     }
-    const drive::RaceOpponentState& state = race_opponent_runtime.state();
+    if (override_state != nullptr &&
+        override_state->status != drive::RaceOpponentStatus::Running) {
+        return 0;
+    }
+    const drive::RaceOpponentState& state = override_state != nullptr
+        ? *override_state : race_opponent_runtime.state();
     if (opponent_vehicle_model.loaded()) {
         constexpr std::size_t kMaxTriangles = 256;
         constexpr std::size_t kBodyTriangles = 192;

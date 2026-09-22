@@ -106,6 +106,12 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   origen se aplica como asistencia limitada y nunca puede superar el tope del
   controlador. No modifica `RaceRuntime`, por lo que carrera, tráfico y
   persecución conservan sus presupuestos independientes.
+- `drive/race_opponent_grid` compone hasta ocho `RaceOpponentRuntime` sin
+  memoria dinámica. Lee la lista de presets del evento, conserva el primero
+  como rival principal y coloca los siguientes en carriles y distancias
+  acotadas. `DriveScreen` actualiza y dibuja cada estado con el mismo modelo y
+  presupuesto; la configuración individual puede crecer sin cambiar el lector
+  NFE1 ni el controlador de un rival.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
   desbloqueos y límites antes de exponer descriptores a la aplicación; las

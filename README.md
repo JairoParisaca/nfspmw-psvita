@@ -84,11 +84,14 @@ carga `save` junto al pack y persiste las transiciones sin importar el formato
 de guardado de PC.
 Las rutas NFR1 de Sprint y Circuit también activan `RaceOpponentRuntime`: el
 rival parte desde `opponent_start`, anticipa curvas, cede al jugador y usa una
-maniobra de reversa acotada cuando se atasca. Su progreso, velocidad y número
-de recuperaciones quedan visibles en la telemetría del smoke. Cuando existe el
-sidecar `WORLD/events.nfp`, el rival recibe además el `PresetRide`,
-`DifficultyLevel`, `SkillLevel` y `CatchUpDerivative` verificados en el
-`gameplay.bin` original; si falta, conserva la configuración portable base.
+maniobra de reversa acotada cuando se atasca. `RaceOpponentGridRuntime` añade
+los demás `Opponents` del evento en una formación fija de hasta ocho vehículos,
+con separación lateral y distancia limitada. Su progreso, velocidad, número de
+recuperaciones y cantidad de rivales quedan visibles en la telemetría del
+smoke. Cuando existe el sidecar `WORLD/events.nfp`, cada rival recibe su
+`PresetRide` y el primero recibe además `DifficultyLevel`, `SkillLevel` y
+`CatchUpDerivative` verificados en el `gameplay.bin` original; si falta,
+conserva la configuración portable base.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
