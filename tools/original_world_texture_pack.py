@@ -456,7 +456,11 @@ def collect_bun(path: Path, wanted: set[int]) -> tuple[dict[int, dict], int, int
                             struct.unpack_from("<4I", record, 48)
                         width, height = struct.unpack_from("<2H", record, 68)
                         fmt = record[74]
-                        image_end = image_rel + image_bytes
+                        # The compressed payload starts at the image offset;
+                        # the header keeps the original atlas-relative offset
+                        # for palette adjustment, but image bytes begin at 0
+                        # in this decompressed record.
+                        image_end = image_bytes
                         palette_start = max(0, palette_rel - image_rel)
                         palette_end = palette_start + palette_bytes
                         if image_end > len(pixels) or palette_end > len(pixels):

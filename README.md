@@ -155,7 +155,7 @@ desde los BPACK del juego. Busca por hash exacto en `TRACKS`, `GLOBAL` y el
 resto de contenedores, y también intenta los registros comprimidos JDLZ/HUFF
 con límites de tamaño antes de dejar un material en diagnóstico. En la
 instalación local encontró 3.090 de los 3.116 hashes del mundo, generó
-186.508.288 bytes RGBA8 a 128 px y dejó 26 hashes ausentes porque esta copia
+186.386.432 bytes RGBA8 a 128 px y dejó 26 hashes ausentes porque esta copia
 no contiene un recurso de mundo decodificable para ellos. El resultado
 validado queda en
 `$NFSMW_PORT_WORK_ROOT/original-export/world-textures-v4-compressed-standalone`.
