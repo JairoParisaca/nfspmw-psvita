@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nfsmw/drive/drive_scene.hpp"
+#include "nfsmw/drive/event_barrier_catalog.hpp"
 #include "nfsmw/drive/event_catalog.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
 #include "nfsmw/drive/race_opponent_runtime.hpp"
@@ -31,6 +32,9 @@ struct DriveFrameTelemetry {
     std::size_t race_gate = 0;
     unsigned race_lap = 0;
     bool event_catalog_loaded = false;
+    bool event_barriers_loaded = false;
+    std::size_t event_barrier_count = 0;
+    std::size_t event_barrier_active_count = 0;
     std::size_t career_event = 0xffffu;
     std::uint32_t career_completed_mask = 0;
     std::size_t career_wins = 0;
@@ -88,6 +92,8 @@ public:
     std::size_t player_vehicle_triangles() const;
     bool race_loaded() const;
     bool event_catalog_loaded() const;
+    bool event_barriers_loaded() const;
+    const drive::EventBarrierDescriptor* current_event_barriers() const;
     const drive::EventDescriptor* current_event() const;
     bool complete_event(bool player_won);
     bool pursuit_active() const;

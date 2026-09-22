@@ -204,6 +204,9 @@ copy_optional_event_catalog() {
     fi
     mkdir -p "$PACKAGE_ROOT/nfsmw/WORLD"
     cp -f "$local_event_root/events.nfe" "$PACKAGE_ROOT/nfsmw/WORLD/events.nfe"
+    if [[ -f "$local_event_root/events.nfb" ]]; then
+        cp -f "$local_event_root/events.nfb" "$PACKAGE_ROOT/nfsmw/WORLD/events.nfb"
+    fi
     if [[ -f "$local_event_root/events.json" ]]; then
         cp -f "$local_event_root/events.json" "$PACKAGE_ROOT/nfsmw/WORLD/events.json"
     fi

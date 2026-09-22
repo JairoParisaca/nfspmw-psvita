@@ -658,9 +658,10 @@ si contiene `TRAFFIC`, copia sus modelos `NFCT/NFAW` y atlas RGBA; `DriveScreen`
 activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
 disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
-a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`
-y su informe opcional a `WORLD/`, junto con `EVENTS/*.nfr` cuando existen,
-activando la progresión de eventos.
+a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`,
+el sidecar opcional `events.nfb` y su informe a `WORLD/`, junto con
+`EVENTS/*.nfr` cuando existen, activando la progresión de eventos y la
+telemetría de barreras verificadas.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
@@ -694,10 +695,14 @@ python tools\original_event_catalog.py `
 ```
 
 El resultado `events.nfe` valida los seis identificadores encontrados en
-`GLOBAL/gameplay.bin`. Si se proporciona el NFTR, el mismo comando genera
-`EVENTS/<id>.nfr` para cada evento mediante selecciones deterministas de la red;
-el runtime mantiene la progresión y deja los marcadores originales y los
-oponentes concretos como la siguiente extensión.
+`GLOBAL/gameplay.bin`. El informe `events.json` conserva el offset y el perfil
+de texto cercano que se pudo verificar, y esos metadatos alimentan la semilla
+estable de la selección de ruta. Si se proporciona el NFTR, el mismo comando
+genera `EVENTS/<id>.nfr` para cada evento; el runtime mantiene la progresión y
+genera además `events.nfb` con referencias `BARRIER_SPLINE_*` acotadas por
+evento. Esas referencias quedan listas para un mapeo posterior de instancias;
+los marcadores dinámicos, barreras dibujables y presets completos de oponente
+siguen siendo conversores separados.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

@@ -52,6 +52,7 @@ add_library(nfsmw_drive STATIC
     src/drive/race_route.cpp
     src/drive/race_runtime.cpp
     src/drive/event_catalog.cpp
+    src/drive/event_barrier_catalog.cpp
     src/drive/career_runtime.cpp
     src/drive/pursuit_runtime.cpp
     src/drive/race_opponent_runtime.cpp

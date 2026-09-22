@@ -174,16 +174,19 @@ presupuesto de memoria por tile separado para Vita3K.
   `DriveScreen` lo inicia para Sprint/Circuit, lo dibuja con un fallback
   procedural y expone progreso, velocidad y recuperaciones en la telemetría.
 - `tools/original_event_catalog.py` verifica los identificadores de evento de
-  `GLOBAL/gameplay.bin` y genera `events.nfe`/`events.json` bajo el directorio
-  de trabajo. `drive/event_catalog` valida esos registros con límites fijos y
+  `GLOBAL/gameplay.bin`, registra el offset, perfil y modo de texto que rodean
+  cada registro, y genera `events.nfe`/`events.json` bajo el directorio de
+  trabajo. Esos metadatos estabilizan la elección de la ruta sin copiar el
+  vault. `drive/event_catalog` valida los registros con límites fijos y
   `drive/career_runtime` implementa desbloqueos, reintentos, victorias y
   transición al siguiente evento sin cargar el vault completo. `DriveScreen`
   descubre `WORLD/events.nfe` automáticamente, inicia el primer evento y
   expone `complete_event` para confirmar la victoria sin acoplar la progresión
   al renderer. Cuando recibe el NFTR, el generador también escribe una ruta
-  NFR1 determinista por evento bajo `WORLD/EVENTS`, de modo que el cambio de
-  evento selecciona una ruta concreta aunque los marcadores privados todavía
-  no se hayan convertido.
+  NFR1 determinista por evento bajo `WORLD/EVENTS` y un `events.nfb` opcional
+  con las referencias `BARRIER_SPLINE_*` verificadas cerca de cada evento. El
+  lector conserva esos IDs sin cargarlos en la física; el mapeo a instancias,
+  marcadores dinámicos y presets completos de oponente queda separado.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.

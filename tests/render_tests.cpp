@@ -7,6 +7,7 @@
 #include "nfsmw/render/world_renderer.hpp"
 #include "nfsmw/drive/race_route.hpp"
 #include "nfsmw/drive/race_runtime.hpp"
+#include "nfsmw/drive/event_barrier_catalog.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
@@ -1140,6 +1141,46 @@ void test_event_catalog_and_career() {
     std::filesystem::remove_all(root);
 }
 
+void test_event_barrier_catalog() {
+    const std::filesystem::path root = test_work_root() / "event-barriers";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::filesystem::path path = root / "events.nfb";
+    {
+        std::ofstream output(path, std::ios::binary);
+        output.write("NFB1", 4);
+        write_binary(output, static_cast<std::uint32_t>(1));
+        write_binary(output, static_cast<std::uint32_t>(1));
+        char id[16]{};
+        std::strncpy(id, "16.2.3", sizeof(id) - 1u);
+        output.write(id, sizeof(id));
+        const std::uint8_t count = 2;
+        const std::uint8_t reserved[3]{};
+        output.write(reinterpret_cast<const char*>(&count), sizeof(count));
+        output.write(reinterpret_cast<const char*>(reserved), sizeof(reserved));
+        write_binary(output, static_cast<std::uint32_t>(223));
+        write_binary(output, static_cast<std::uint32_t>(719));
+        for (std::size_t i = 2; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            write_binary(output, static_cast<std::uint32_t>(0));
+        }
+        output.put(static_cast<char>(1));
+        output.put(static_cast<char>(0));
+        for (std::size_t i = 2; i < nfsmw::drive::kEventBarrierCapacity; ++i) {
+            output.put(static_cast<char>(0));
+        }
+    }
+    nfsmw::drive::EventBarrierDescriptor descriptors[2]{};
+    nfsmw::drive::EventBarrierCatalog catalog(descriptors, 2);
+    assert(catalog.load(path.string().c_str()));
+    assert(catalog.count() == 1u);
+    const auto* event = catalog.find("16.2.3");
+    assert(event != nullptr && event->count == 2u);
+    assert(event->spline_ids[0] == 223u && event->spline_ids[1] == 719u);
+    assert(event->active[0] == 1u && event->active[1] == 0u);
+    assert(catalog.find("missing") == nullptr);
+    std::filesystem::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -1157,6 +1198,7 @@ int main() {
     test_race_opponent_runtime();
     test_traffic_vehicle_pack();
     test_event_catalog_and_career();
+    test_event_barrier_catalog();
 
     nfsmw::render::TriangleBudget budget(4);
     assert(budget.take_indices(15) == 4);

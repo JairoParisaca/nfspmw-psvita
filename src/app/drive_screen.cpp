@@ -86,6 +86,10 @@ alignas(16) drive::RaceRuntime race_runtime;
 alignas(16) drive::EventDescriptor event_descriptors[kEventCapacity];
 alignas(16) drive::EventCatalog event_catalog(event_descriptors,
                                                kEventCapacity);
+alignas(16) drive::EventBarrierDescriptor event_barrier_descriptors[
+    kEventCapacity];
+alignas(16) drive::EventBarrierCatalog event_barrier_catalog(
+    event_barrier_descriptors, kEventCapacity);
 alignas(16) drive::CareerRuntime career_runtime;
 alignas(16) drive::PoliceUnit police_units[kPoliceUnitCapacity];
 alignas(16) drive::PursuitRuntime pursuit_runtime(
@@ -452,6 +456,7 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         player_path_[0] = '\0';
     }
     event_catalog.clear();
+    event_barrier_catalog.clear();
     career_runtime.reset();
     if (event_path_[0] == '\0') {
         char candidate[sizeof(event_path_)]{};
@@ -462,6 +467,17 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     }
     if (event_path_[0] != '\0' && event_catalog.load(event_path_) &&
         career_runtime.start(event_catalog)) {
+        char event_directory[sizeof(event_path_)]{};
+        char barrier_path[sizeof(event_path_)]{};
+        if (path_directory(event_path_, event_directory,
+                           sizeof(event_directory)) &&
+            join_path(event_directory, "events.nfb", barrier_path,
+                      sizeof(barrier_path)) && path_file_exists(barrier_path)) {
+            if (!event_barrier_catalog.load(barrier_path)) {
+                event_barrier_catalog.clear();
+                platform::log("[nfsmw-drive] invalid event barriers; ignored\n");
+            }
+        }
         const drive::EventDescriptor* event = career_runtime.current_event();
         platform::log("[nfsmw-drive] career events=%u current=%s opponent=%s\n",
                       static_cast<unsigned>(event_catalog.count()),
@@ -469,6 +485,7 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
                       event != nullptr ? event->opponent : "none");
     } else if (event_path_[0] != '\0') {
         event_catalog.clear();
+        event_barrier_catalog.clear();
         career_runtime.reset();
         event_path_[0] = '\0';
         platform::log("[nfsmw-drive] invalid event catalog; quick race only\n");
@@ -660,6 +677,7 @@ void DriveScreen::close() {
     std::memset(traffic_vehicle_parts, 0, sizeof(traffic_vehicle_parts));
     race_route.clear();
     event_catalog.clear();
+    event_barrier_catalog.clear();
     career_runtime.reset();
     telemetry_ = {};
 }
@@ -723,6 +741,18 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
         }
     }
     telemetry_.event_catalog_loaded = event_catalog.loaded();
+    telemetry_.event_barriers_loaded = event_barrier_catalog.loaded();
+    telemetry_.event_barrier_count = 0;
+    telemetry_.event_barrier_active_count = 0;
+    const drive::EventBarrierDescriptor* active_barriers =
+        current_event_barriers();
+    if (active_barriers != nullptr) {
+        telemetry_.event_barrier_count = active_barriers->count;
+        for (std::size_t index = 0; index < active_barriers->count; ++index) {
+            telemetry_.event_barrier_active_count +=
+                active_barriers->active[index] != 0u ? 1u : 0u;
+        }
+    }
     const drive::CareerState& career = career_runtime.state();
     telemetry_.career_event = career.current_event;
     telemetry_.career_completed_mask = career.completed_mask;
@@ -789,6 +819,16 @@ bool DriveScreen::race_loaded() const { return race_route.loaded(); }
 
 bool DriveScreen::event_catalog_loaded() const {
     return event_catalog.loaded();
+}
+
+bool DriveScreen::event_barriers_loaded() const {
+    return event_barrier_catalog.loaded();
+}
+
+const drive::EventBarrierDescriptor* DriveScreen::current_event_barriers() const {
+    const drive::EventDescriptor* event = career_runtime.current_event();
+    return event_barrier_catalog.loaded() && event != nullptr
+        ? event_barrier_catalog.find(event->id) : nullptr;
 }
 
 const drive::EventDescriptor* DriveScreen::current_event() const {

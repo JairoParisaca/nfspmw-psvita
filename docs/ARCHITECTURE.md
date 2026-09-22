@@ -107,6 +107,13 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   desbloqueos y límites antes de exponer descriptores a la aplicación; las
   rutas NFR1 por evento viven bajo `WORLD/EVENTS` y siguen siendo datos
   externos al ejecutable.
+- `tools/original_event_catalog.py` conserva en `events.json` el offset y el
+  perfil/modo textual que rodean cada identificador verificado. La semilla de
+  ruta usa esa procedencia para mantener eventos reproducibles sin acoplar el
+  runtime al layout privado de `gameplay.bin`. El sidecar `events.nfb` lleva
+  hasta 32 referencias `BARRIER_SPLINE_*` por evento y `EventBarrierCatalog`
+  las valida de forma opcional; el mapeo a instancias del mundo sigue siendo
+  un convertidor independiente.
 - `drive/career_runtime` mantiene la cadena de eventos en estado fijo: evento
   actual, intentos, victorias y máscara de completados. Permite reintentos sin
   perder progreso y sólo desbloquea el siguiente evento cuando el anterior se

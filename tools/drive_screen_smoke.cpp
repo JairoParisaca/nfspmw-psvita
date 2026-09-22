@@ -137,5 +137,9 @@ int main(int argc, char** argv) {
                 screen.event_catalog_loaded() ? 1u : 0u,
                 event != nullptr ? event->id : "none",
                 event != nullptr ? event->opponent : "none");
+    std::printf("event_barriers_loaded=%u count=%zu active=%zu\n",
+                telemetry.event_barriers_loaded ? 1u : 0u,
+                telemetry.event_barrier_count,
+                telemetry.event_barrier_active_count);
     return player != nullptr && render.valid ? 0 : 1;
 }
