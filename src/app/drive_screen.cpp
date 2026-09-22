@@ -689,17 +689,47 @@ std::size_t DriveScreen::render_traffic(
             // budget. The first body/wheel records are enough for a readable
             // silhouette, while a GPU backend can raise this cap later.
             constexpr std::size_t kMaxModelTrianglesPerAgent = 96;
+            constexpr std::size_t kBodyTrianglesPerAgent = 64;
+            constexpr std::size_t kWheelTrianglesPerAgent = 8;
             render::RenderPrimitive batch[kMaxModelTrianglesPerAgent]{};
             std::size_t batch_count = 0;
+            std::size_t selected[kMaxModelTrianglesPerAgent]{};
+            std::size_t selected_count = 0;
+            const std::size_t model_triangle_count = model.triangle_count();
+            for (std::size_t triangle_index = 0;
+                 triangle_index < model_triangle_count &&
+                 selected_count < kBodyTrianglesPerAgent; ++triangle_index) {
+                if (model.part(triangle_index) == 0u) {
+                    selected[selected_count++] = triangle_index;
+                }
+            }
+            for (unsigned wheel = 1; wheel <= 4u; ++wheel) {
+                std::size_t wheel_count = 0;
+                for (std::size_t triangle_index = 0;
+                     triangle_index < model_triangle_count &&
+                     selected_count < kMaxModelTrianglesPerAgent &&
+                     wheel_count < kWheelTrianglesPerAgent; ++triangle_index) {
+                    if (model.part(triangle_index) == wheel) {
+                        selected[selected_count++] = triangle_index;
+                        ++wheel_count;
+                    }
+                }
+            }
+            for (std::size_t triangle_index = 0;
+                 triangle_index < model_triangle_count &&
+                 selected_count < kMaxModelTrianglesPerAgent; ++triangle_index) {
+                if (model.part(triangle_index) == 0u) {
+                    continue;
+                }
+                selected[selected_count++] = triangle_index;
+            }
             const float forward_x = std::sin(agent->vehicle.yaw);
             const float forward_y = std::cos(agent->vehicle.yaw);
             const float side_x = forward_y;
             const float side_y = -forward_x;
-            const std::size_t triangle_limit = model.triangle_count() <
-                kMaxModelTrianglesPerAgent ? model.triangle_count() :
-                kMaxModelTrianglesPerAgent;
-            for (std::size_t triangle_index = 0;
-                 triangle_index < triangle_limit; ++triangle_index) {
+            for (std::size_t selected_index = 0;
+                 selected_index < selected_count; ++selected_index) {
+                const std::size_t triangle_index = selected[selected_index];
                 const drive::TrafficVehicleTriangle& triangle =
                     model.triangles()[triangle_index];
                 render::RenderPrimitive primitive{};
