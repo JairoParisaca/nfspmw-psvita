@@ -13,6 +13,7 @@
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
+#include "nfsmw/drive/opponent_profile.hpp"
 #include "nfsmw/drive/race_opponent_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
@@ -1147,12 +1148,43 @@ void test_event_catalog_and_career() {
         write_event_record(output, "16.2.3", "BULL", "first.nfr", 2,
                            0xffffu, 1u << 1);
     }
+    {
+        std::ofstream output(root / "events.nfp", std::ios::binary);
+        output.write("NFP1", 4);
+        write_binary(output, static_cast<std::uint32_t>(1));
+        write_binary(output, static_cast<std::uint32_t>(1));
+        char id[16]{};
+        char preset[24]{};
+        std::strncpy(id, "16.1.0", sizeof(id) - 1u);
+        std::strncpy(preset, "RAZORMUSTANG", sizeof(preset) - 1u);
+        output.write(id, sizeof(id));
+        output.write(preset, sizeof(preset));
+        write_binary(output, static_cast<std::int32_t>(75));
+        write_binary(output, static_cast<std::int32_t>(20));
+        write_binary(output, 0.0f);
+        write_binary(output, 0.005f);
+        write_binary(output, 0.0f);
+        write_binary(output, 0.0f);
+        write_binary(output, 60.0f);
+        write_binary(output, static_cast<std::uint32_t>(2));
+    }
     nfsmw::drive::EventDescriptor descriptors[4]{};
     nfsmw::drive::EventCatalog catalog(descriptors, 4);
     assert(catalog.load(path.string().c_str()));
     assert(catalog.count() == 3);
     assert(catalog.find("16.2.2") != nullptr);
     assert(catalog.find("bad") == nullptr);
+    const nfsmw::drive::EventDescriptor* profiled = catalog.find("16.1.0");
+    assert(profiled != nullptr && profiled->profile_valid);
+    assert(std::strcmp(profiled->opponent_preset, "RAZORMUSTANG") == 0);
+    assert(profiled->difficulty_level == 75 &&
+           profiled->opponent_skill_level == 20);
+    assert(std::fabs(profiled->catchup_derivative - 0.005f) < 0.0001f);
+    const nfsmw::drive::RaceOpponentConfig profile_config =
+        nfsmw::drive::opponent_config_for_event(profiled);
+    assert(profile_config.max_speed > 36.0f &&
+           profile_config.steering_gain > 2.2f &&
+           profile_config.source_catchup_derivative > 0.0f);
 
     nfsmw::drive::CareerRuntime career;
     assert(career.start(catalog));

@@ -23,6 +23,18 @@ struct EventDescriptor {
     std::uint16_t next_event = 0xffffu;
     std::uint32_t unlock_mask = 0;
     float target_seconds = 0.0f;
+    // Optional fields from the original gameplay VPAK. They live in the
+    // companion NFP1 sidecar so older NFE1 catalogs remain loadable.
+    char opponent_preset[24]{};
+    std::int32_t difficulty_level = -1;
+    std::int32_t opponent_skill_level = -1;
+    float opponent_min_ai_performance = 0.0f;
+    float catchup_derivative = 0.0f;
+    float catchup_integral = 0.0f;
+    float rival_best_time = 0.0f;
+    float initial_player_speed = 0.0f;
+    std::uint32_t profile_flags = 0;
+    bool profile_valid = false;
 };
 
 // Bounded reader for the NFSMW event catalog generated from the installed PC
@@ -47,6 +59,7 @@ private:
     static bool valid_text(const char* text, std::size_t capacity,
                            bool allow_empty);
     static bool valid_route(const char* route, std::size_t capacity);
+    bool load_profiles(const char* event_path);
 
     EventDescriptor* events_ = nullptr;
     std::size_t capacity_ = 0;

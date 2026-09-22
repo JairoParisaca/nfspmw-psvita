@@ -22,6 +22,10 @@ struct RaceOpponentConfig {
     float stuck_threshold = 2.5f;
     float reverse_duration = 1.4f;
     float recovery_cooldown = 2.5f;
+    // Optional source tuning from gameplay.bin. Values are bounded at load
+    // time and remain zero when an older catalog has no NFP1 sidecar.
+    float source_catchup_derivative = 0.0f;
+    float source_catchup_integral = 0.0f;
     unsigned max_curve_samples = 6;
 };
 
@@ -46,6 +50,7 @@ public:
     explicit RaceOpponentRuntime(VehicleTuning tuning = {},
                                  RaceOpponentConfig config = {});
 
+    void set_config(RaceOpponentConfig config);
     bool start(const RaceRoute& route);
     void stop();
     void update(const VehicleState& player, float player_distance, float dt,

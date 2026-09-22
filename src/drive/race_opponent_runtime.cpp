@@ -14,24 +14,45 @@ bool finite_point(const Point3& point) {
            std::isfinite(point.z);
 }
 
+RaceOpponentConfig sanitize_config(RaceOpponentConfig config) {
+    if (config.max_speed <= 1.0f) config.max_speed = 36.0f;
+    if (config.min_speed < 0.0f) config.min_speed = 8.0f;
+    if (config.min_speed > config.max_speed) {
+        config.min_speed = config.max_speed;
+    }
+    if (config.lookahead < 1.0f) config.lookahead = 8.0f;
+    if (config.steering_gain <= 0.0f) config.steering_gain = 2.4f;
+    if (config.stuck_threshold <= 0.0f) config.stuck_threshold = 2.5f;
+    if (config.reverse_duration <= 0.0f) config.reverse_duration = 1.4f;
+    if (config.recovery_cooldown <= 0.0f) {
+        config.recovery_cooldown = 2.5f;
+    }
+    if (!std::isfinite(config.source_catchup_derivative) ||
+        config.source_catchup_derivative < 0.0f) {
+        config.source_catchup_derivative = 0.0f;
+    }
+    if (config.source_catchup_derivative > 0.02f) {
+        config.source_catchup_derivative = 0.02f;
+    }
+    if (!std::isfinite(config.source_catchup_integral) ||
+        config.source_catchup_integral < 0.0f) {
+        config.source_catchup_integral = 0.0f;
+    }
+    if (config.source_catchup_integral > 10.0f) {
+        config.source_catchup_integral = 10.0f;
+    }
+    if (config.max_curve_samples == 0u) config.max_curve_samples = 1u;
+    return config;
+}
+
 } // namespace
 
 RaceOpponentRuntime::RaceOpponentRuntime(VehicleTuning tuning,
                                          RaceOpponentConfig config)
-    : simulator_(tuning), config_(config) {
-    if (config_.max_speed <= 1.0f) config_.max_speed = 36.0f;
-    if (config_.min_speed < 0.0f) config_.min_speed = 8.0f;
-    if (config_.min_speed > config_.max_speed) {
-        config_.min_speed = config_.max_speed;
-    }
-    if (config_.lookahead < 1.0f) config_.lookahead = 8.0f;
-    if (config_.steering_gain <= 0.0f) config_.steering_gain = 2.4f;
-    if (config_.stuck_threshold <= 0.0f) config_.stuck_threshold = 2.5f;
-    if (config_.reverse_duration <= 0.0f) config_.reverse_duration = 1.4f;
-    if (config_.recovery_cooldown <= 0.0f) {
-        config_.recovery_cooldown = 2.5f;
-    }
-    if (config_.max_curve_samples == 0u) config_.max_curve_samples = 1u;
+    : simulator_(tuning), config_(sanitize_config(config)) {}
+
+void RaceOpponentRuntime::set_config(RaceOpponentConfig config) {
+    config_ = sanitize_config(config);
 }
 
 float RaceOpponentRuntime::clamp(float value, float low, float high) {
@@ -148,6 +169,17 @@ void RaceOpponentRuntime::update(const VehicleState& player,
     }
     target_speed = clamp(target_speed, config_.min_speed, config_.max_speed);
     const float progress_gap = state_.route_distance - player_distance;
+    if (progress_gap < 0.0f &&
+        config_.source_catchup_derivative > 0.0f) {
+        // The original gameplay record stores a small derivative rather than
+        // a direct speed. Convert it into a bounded route-gap assist so the
+        // rival recovers naturally without teleporting or bypassing walls.
+        const float gap = std::fmin(80.0f, -progress_gap);
+        const float assist = gap * config_.source_catchup_derivative * 20.0f +
+            config_.source_catchup_integral * 0.05f;
+        target_speed = std::fmin(config_.max_speed,
+                                target_speed + std::fmax(0.0f, assist));
+    }
     if (progress_gap > 60.0f) {
         // Keep a far-ahead rival within the playable camera horizon instead
         // of allowing it to finish the derived route off screen.

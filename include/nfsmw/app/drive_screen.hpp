@@ -58,6 +58,10 @@ struct DriveFrameTelemetry {
     float rival_progress = 0.0f;
     float rival_speed = 0.0f;
     unsigned rival_recoveries = 0;
+    bool rival_profile_loaded = false;
+    std::int32_t rival_difficulty_level = -1;
+    std::int32_t rival_skill_level = -1;
+    char rival_preset[24]{};
     drive::RaceOpponentStatus rival_status =
         drive::RaceOpponentStatus::Inactive;
 };

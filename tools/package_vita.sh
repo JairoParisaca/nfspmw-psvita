@@ -252,6 +252,9 @@ copy_optional_event_catalog() {
     if [[ -f "$local_event_root/events.nfb" ]]; then
         cp -f "$local_event_root/events.nfb" "$PACKAGE_ROOT/nfsmw/WORLD/events.nfb"
     fi
+    if [[ -f "$local_event_root/events.nfp" ]]; then
+        cp -f "$local_event_root/events.nfp" "$PACKAGE_ROOT/nfsmw/WORLD/events.nfp"
+    fi
     if [[ -f "$local_event_root/events.json" ]]; then
         cp -f "$local_event_root/events.json" "$PACKAGE_ROOT/nfsmw/WORLD/events.json"
     fi

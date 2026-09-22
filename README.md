@@ -85,7 +85,10 @@ de guardado de PC.
 Las rutas NFR1 de Sprint y Circuit también activan `RaceOpponentRuntime`: el
 rival parte desde `opponent_start`, anticipa curvas, cede al jugador y usa una
 maniobra de reversa acotada cuando se atasca. Su progreso, velocidad y número
-de recuperaciones quedan visibles en la telemetría del smoke.
+de recuperaciones quedan visibles en la telemetría del smoke. Cuando existe el
+sidecar `WORLD/events.nfp`, el rival recibe además el `PresetRide`,
+`DifficultyLevel`, `SkillLevel` y `CatchUpDerivative` verificados en el
+`gameplay.bin` original; si falta, conserva la configuración portable base.
 
 La primera pieza es `nfsmw_asset_probe`, una herramienta portable que:
 
@@ -665,7 +668,7 @@ activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
 la metadata está disponible y dibuja los modelos originales cuando están
 disponibles. `NFSMW_PLAYER_VEHICLE_ROOT` copia opcionalmente el BMW convertido
 a `WORLD/PLAYER/BMWM3GTRE46`. `NFSMW_EVENT_CATALOG_ROOT` copia `events.nfe`,
-el sidecar opcional `events.nfb` y su informe a `WORLD/`, junto con
+los sidecars opcionales `events.nfb`/`events.nfp` y su informe a `WORLD/`, junto con
 `EVENTS/*.nfr` cuando existen, activando la progresión de eventos y la
 telemetría de barreras verificadas. `NFSMW_POLICE_ROOT` copia opcionalmente
 `COPMIDSIZE` a `WORLD/POLICE`; la persecución carga ese modelo con rueda
@@ -736,16 +739,19 @@ python tools\original_event_catalog.py `
 ```
 
 El resultado `events.nfe` valida los seis identificadores encontrados en
-`GLOBAL/gameplay.bin`. El informe `events.json` conserva el offset y el perfil
-de texto cercano que se pudo verificar, y esos metadatos alimentan la semilla
-estable de la selección de ruta. Si se proporciona el NFTR, el mismo comando
-genera `EVENTS/<id>.nfr` para cada evento; el runtime mantiene la progresión y
-genera además `events.nfb` con referencias `BARRIER_SPLINE_*` acotadas por
-evento. `EventBarrierRuntime` convierte esas referencias en posiciones de ruta
-reproducibles y el renderer dibuja las barreras activas con telemetría explícita.
-La posición se marca como provisional hasta sustituirla por el conversor de
-instancias del mundo original; los presets completos de oponente siguen siendo
-un bloque separado.
+`GLOBAL/gameplay.bin`. El conversor lee las exportaciones VPAK acotadas de la
+clase `gameplay`; `events.nfp` serializa los perfiles de rival verificables
+(`PresetRide`, `DifficultyLevel`, `SkillLevel`, `MinimumAIPerformance` y los
+parámetros de catch-up) sin copiar el vault. El informe `events.json` conserva
+además el offset y el perfil de texto cercano que se pudo verificar, y esos
+metadatos alimentan la semilla estable de la selección de ruta. Si se
+proporciona el NFTR, el mismo comando genera `EVENTS/<id>.nfr` para cada evento;
+el runtime mantiene la progresión y genera además `events.nfb` con referencias
+`BARRIER_SPLINE_*` acotadas por evento. `EventBarrierRuntime` convierte esas
+referencias en posiciones de ruta reproducibles y el renderer dibuja las
+barreras activas con telemetría explícita. La posición se marca como
+provisional hasta sustituirla por el conversor de instancias del mundo
+original; los perfiles adicionales de oponentes quedan como extensión futura.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

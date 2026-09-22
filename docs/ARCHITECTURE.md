@@ -102,8 +102,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   cuando detecta que su desplazamiento real quedó atascado. Después de cada
   paso proyecta la posición corregida sobre una ventana orientada de la ruta,
   de modo que una pared no regala progreso ni cambia una rama de ida/vuelta.
-  No modifica `RaceRuntime`, por lo que carrera, tráfico y persecución
-  conservan sus presupuestos independientes.
+  Acepta una configuración por evento mediante `set_config`; el catch-up de
+  origen se aplica como asistencia limitada y nunca puede superar el tope del
+  controlador. No modifica `RaceRuntime`, por lo que carrera, tráfico y
+  persecución conservan sus presupuestos independientes.
 - `drive/event_catalog` lee el formato NFE1 generado desde los identificadores
   presentes en `GLOBAL/gameplay.bin`. Valida rutas relativas, tipos, vueltas,
   desbloqueos y límites antes de exponer descriptores a la aplicación; las
@@ -112,12 +114,15 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
 - `tools/original_event_catalog.py` conserva en `events.json` el offset y el
   perfil/modo textual que rodean cada identificador verificado. La semilla de
   ruta usa esa procedencia para mantener eventos reproducibles sin acoplar el
-  runtime al layout privado de `gameplay.bin`. El sidecar `events.nfb` lleva
-  hasta 32 referencias `BARRIER_SPLINE_*` por evento y `EventBarrierCatalog`
-  las valida de forma opcional. `EventBarrierRuntime` las ordena y muestrea
-  sobre la ruta con una posición provisional, de modo que el renderer puede
-  mostrar el estado recuperado sin acoplarlo a la física; el mapeo exacto a
-  instancias del mundo sigue siendo un convertidor independiente.
+  runtime al layout privado de `gameplay.bin`. Además valida exportaciones VPAK
+  acotadas y escribe `events.nfp` con los perfiles `PresetRide`, dificultad,
+  habilidad y catch-up que puede consumir el runtime. El sidecar `events.nfb`
+  lleva hasta 32 referencias `BARRIER_SPLINE_*` por evento y
+  `EventBarrierCatalog` las valida de forma opcional. `EventBarrierRuntime`
+  las ordena y muestrea sobre la ruta con una posición provisional, de modo que
+  el renderer puede mostrar el estado recuperado sin acoplarlo a la física; el
+  mapeo exacto a instancias del mundo sigue siendo un convertidor
+  independiente.
 - `drive/career_runtime` mantiene la cadena de eventos en estado fijo: evento
   actual, intentos, victorias y máscara de completados. Permite reintentos sin
   perder progreso y sólo desbloquea el siguiente evento cuando el anterior se

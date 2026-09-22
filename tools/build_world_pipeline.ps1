@@ -29,6 +29,7 @@ $textureRoot = Join-Path $workRoot ("original-export\world-textures-v4-compresse
 $trafficGraph = Join-Path $exportRoot 'traffic.nft'
 $raceRoute = Join-Path $exportRoot 'first.nfr'
 $eventCatalog = Join-Path $exportRoot 'events.nfe'
+$eventProfile = Join-Path $exportRoot 'events.nfp'
 $trafficModels = Join-Path $exportRoot 'TRAFFIC'
 $indexPath = Join-Path $indexRoot 'stream-world-index.json'
 $indexer = Join-Path $buildRoot 'nfsmw_original_world_index.exe'
@@ -112,6 +113,9 @@ $eventStep = "[$(if ($Textured) { 7 } else { 6 })/$totalSteps]"
 Write-Host "$eventStep Catalogando la cadena de eventos de gameplay.bin"
 Invoke-Checked 'python' @($eventCatalogTool, $gameRoot, $eventCatalog,
     '--traffic-graph', $trafficGraph, '--routes-root', $exportRoot)
+if (-not (Test-Path -LiteralPath $eventProfile -PathType Leaf)) {
+    throw "El catalogador no produjo el sidecar de perfiles: $eventProfile"
+}
 
 $trafficStep = if ($Textured) { 8 } else { 7 }
 Write-Host "[$trafficStep/$totalSteps] Preparando modelos originales de tráfico NFCT"

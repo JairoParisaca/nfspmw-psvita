@@ -179,9 +179,15 @@ presupuesto de memoria por tile separado para Vita3K.
   procedural y expone progreso, velocidad y recuperaciones en la telemetría.
 - `tools/original_event_catalog.py` verifica los identificadores de evento de
   `GLOBAL/gameplay.bin`, registra el offset, perfil y modo de texto que rodean
-  cada registro, y genera `events.nfe`/`events.json` bajo el directorio de
-  trabajo. Esos metadatos estabilizan la elección de la ruta sin copiar el
-  vault. `drive/event_catalog` valida los registros con límites fijos y
+  cada registro y decodifica, con límites, las exportaciones VPAK de la clase
+  `gameplay`. Genera `events.nfe`/`events.json` y el sidecar `events.nfp` bajo
+  el directorio de trabajo. El sidecar conserva `PresetRide`, dificultad,
+  habilidad, rendimiento mínimo y parámetros de catch-up sin copiar el vault.
+  `drive/event_catalog` valida los registros con límites fijos y carga el
+  sidecar sólo cuando está presente; los catálogos NFE1 antiguos siguen siendo
+  válidos. `drive/opponent_profile` convierte esos campos de origen en una
+  configuración portable y acotada para `RaceOpponentRuntime`, que conserva
+  una configuración base cuando no hay perfil.
   `drive/career_runtime` implementa desbloqueos, reintentos, victorias y
   transición al siguiente evento sin cargar el vault completo. `DriveScreen`
   descubre `WORLD/events.nfe` automáticamente, inicia el primer evento y
@@ -192,8 +198,7 @@ presupuesto de memoria por tile separado para Vita3K.
   lector conserva esos IDs sin cargarlos en la física. `EventBarrierRuntime`
   crea marcadores de ruta reproducibles y el renderer dibuja una señal acotada
   para las referencias activas; la posición sigue marcada como provisional
-  hasta implementar el conversor de instancias original. Los presets completos
-  de oponente quedan separados.
+  hasta implementar el conversor de instancias original.
 - `CareerStore` cubre la persistencia que el port de referencia resolvía en el
   menú: dos archivos alternos, secuencia monotónica, CRC32, cinco mejores
   tiempos y lectura de respaldo. `DriveScreen` deriva `save` junto al pack,

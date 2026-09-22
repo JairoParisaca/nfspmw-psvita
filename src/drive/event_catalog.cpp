@@ -1,6 +1,7 @@
 #include "nfsmw/drive/event_catalog.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace nfsmw::drive {
@@ -8,6 +9,7 @@ namespace {
 
 constexpr unsigned kHeaderBytes = 12;
 constexpr unsigned kRecordBytes = 120;
+constexpr unsigned kProfileRecordBytes = 72;
 
 bool finite(float value) { return std::isfinite(value); }
 
@@ -65,6 +67,126 @@ bool EventCatalog::valid_route(const char* route, std::size_t capacity) {
     return route[0] != '/' && route[0] != '\\' &&
            std::strstr(route, "..") == nullptr &&
            std::strchr(route, ':') == nullptr;
+}
+
+bool EventCatalog::load_profiles(const char* event_path) {
+    if (event_path == nullptr || !loaded_ || count_ == 0u) {
+        return false;
+    }
+    char profile_path[512]{};
+    const std::size_t length = std::strlen(event_path);
+    if (length == 0u || length + 1u >= sizeof(profile_path)) {
+        return false;
+    }
+    std::memcpy(profile_path, event_path, length + 1u);
+    char* slash = std::strrchr(profile_path, '/');
+    char* backslash = std::strrchr(profile_path, '\\');
+    if (backslash != nullptr && (slash == nullptr || backslash > slash)) {
+        slash = backslash;
+    }
+    if (slash == nullptr) {
+        std::snprintf(profile_path, sizeof(profile_path), "events.nfp");
+    } else {
+        slash[1] = '\0';
+        const std::size_t prefix_length = std::strlen(profile_path);
+        const int written = std::snprintf(profile_path + prefix_length,
+                                          sizeof(profile_path) - prefix_length,
+                                          "events.nfp");
+        if (written <= 0 || static_cast<std::size_t>(written) >=
+                                 sizeof(profile_path) - prefix_length) {
+            return false;
+        }
+    }
+    const platform::FileHandle file = platform::open_file(
+        profile_path, platform::ReadOnly, 0);
+    if (file < 0) {
+        // NFP1 is optional for older generated packs.
+        return true;
+    }
+    unsigned char header[kHeaderBytes]{};
+    bool ok = read_exact(file, header, sizeof(header)) &&
+        std::memcmp(header, "NFP1", 4) == 0 &&
+        read_value<std::uint32_t>(header + 4) == 1u;
+    const std::uint32_t count = read_value<std::uint32_t>(header + 8);
+    if (ok && (count == 0u || count > count_ || count > 32u)) {
+        ok = false;
+    }
+    unsigned char record[kProfileRecordBytes]{};
+    for (std::uint32_t index = 0; ok && index < count; ++index) {
+        ok = read_exact(file, record, sizeof(record));
+        if (!ok) {
+            break;
+        }
+        char id[16]{};
+        char preset[24]{};
+        std::memcpy(id, record, sizeof(id));
+        std::memcpy(preset, record + 16, sizeof(preset));
+        const std::int32_t difficulty =
+            read_value<std::int32_t>(record + 40);
+        const std::int32_t skill = read_value<std::int32_t>(record + 44);
+        const float minimum_ai = read_value<float>(record + 48);
+        const float catchup_derivative = read_value<float>(record + 52);
+        const float catchup_integral = read_value<float>(record + 56);
+        const float rival_best = read_value<float>(record + 60);
+        const float initial_speed = read_value<float>(record + 64);
+        const std::uint32_t flags =
+            read_value<std::uint32_t>(record + 68);
+        if (!valid_text(id, sizeof(id), false) ||
+            !valid_text(preset, sizeof(preset), true) ||
+            difficulty < -1 || difficulty > 1000 || skill < -1 ||
+            skill > 1000 || !finite(minimum_ai) || minimum_ai < 0.0f ||
+            minimum_ai > 1.0f || !finite(catchup_derivative) ||
+            std::fabs(catchup_derivative) > 100.0f ||
+            !finite(catchup_integral) || std::fabs(catchup_integral) > 100.0f ||
+            !finite(rival_best) || rival_best < 0.0f || rival_best > 3600.0f ||
+            !finite(initial_speed) || initial_speed < 0.0f ||
+            initial_speed > 300.0f || (flags & ~3u) != 0u) {
+            ok = false;
+            break;
+        }
+        EventDescriptor* target = nullptr;
+        for (std::size_t event_index = 0; event_index < count_; ++event_index) {
+            if (std::strcmp(events_[event_index].id, id) == 0) {
+                target = &events_[event_index];
+                break;
+            }
+        }
+        if (target == nullptr) {
+            ok = false;
+            break;
+        }
+        std::memcpy(target->opponent_preset, preset,
+                    sizeof(target->opponent_preset));
+        target->difficulty_level = difficulty;
+        target->opponent_skill_level = skill;
+        target->opponent_min_ai_performance = minimum_ai;
+        target->catchup_derivative = catchup_derivative;
+        target->catchup_integral = catchup_integral;
+        target->rival_best_time = rival_best;
+        target->initial_player_speed = initial_speed;
+        target->profile_flags = flags;
+        target->profile_valid = true;
+    }
+    unsigned char trailing = 0;
+    if (ok) {
+        ok = platform::read_file(file, &trailing, 1) == 0;
+    }
+    platform::close_file(file);
+    if (!ok) {
+        for (std::size_t index = 0; index < count_; ++index) {
+            events_[index].opponent_preset[0] = '\0';
+            events_[index].difficulty_level = -1;
+            events_[index].opponent_skill_level = -1;
+            events_[index].opponent_min_ai_performance = 0.0f;
+            events_[index].catchup_derivative = 0.0f;
+            events_[index].catchup_integral = 0.0f;
+            events_[index].rival_best_time = 0.0f;
+            events_[index].initial_player_speed = 0.0f;
+            events_[index].profile_flags = 0;
+            events_[index].profile_valid = false;
+        }
+    }
+    return ok;
 }
 
 bool EventCatalog::load(const char* path) {
@@ -127,6 +249,7 @@ bool EventCatalog::load(const char* path) {
     }
     count_ = count;
     loaded_ = true;
+    (void)load_profiles(path);
     return true;
 }
 

@@ -9,6 +9,7 @@ salidas desechables bajo `NFSMW_PORT_WORK_ROOT`.
 | Área observada en Karl | Estado en `nfspmw-psvita` | Evidencia |
 | --- | --- | --- |
 | `first_race.c`: rival con recuperación y proyección sobre la ruta | Integrado con estado fijo, reversa limitada, cesión al jugador y proyección orientada después de cada paso | `drive/race_opponent_runtime`, `drive/race_route::project` |
+| perfiles `gameplay`: `PresetRide`, dificultad, habilidad y catch-up | Extraídos directamente de las exportaciones VPAK acotadas y publicados en `events.nfp`; el runtime los valida y los convierte en una configuración portable del rival, con fallback base para catálogos antiguos | `tools/original_event_catalog.py`, `drive/event_catalog`, `drive/opponent_profile`, `DriveScreen` |
 | `prepare_opponent.py`, `prepare_bull.py`, `prepare_ronnie.py` | Generalizado a un conversor NFCT/NFAW sin Pillow para Mustang, Supra y SLR; selección por oponente y fallback procedural | `tools/original_traffic_pack.py`, `DriveScreen` |
 | `prepare_event_barriers.py`: referencias `BARRIER_SPLINE_*` sin mapeo espacial | Conserva hasta 32 IDs y sus flags por evento en un sidecar NFB1, los convierte en marcadores de ruta reproducibles y expone su estado provisional al render; el mapeo a instancias originales aún queda separado | `tools/original_event_catalog.py`, `drive/event_barrier_catalog`, `drive/event_barrier_runtime`, `DriveScreen` |
 | tráfico y modelos con NFAW | Integrado para dos modelos de tráfico y los rivales; el conversor alinea pivotes y radio de rodadura con `ecar` de `GLOBAL/attributes.bin` y conserva un fallback explícito cuando esa tabla falta | `tools/original_traffic_pack.py`, `drive/traffic_vehicle`, `DriveScreen` |
@@ -17,9 +18,11 @@ salidas desechables bajo `NFSMW_PORT_WORK_ROOT`.
 | streaming y colisión de cámara | Streaming residente, consulta de suelo compartida y cámara que acorta el segmento ante paredes | `world/world_runtime`, `DriveScreen` |
 
 La comparación deja dos frentes para la siguiente fase: convertir instancias
-espaciales de barrera y bloqueos de carretera y asociar los presets de
-conducción de cada rival a datos originales. Esos frentes están separados del
-ciclo fijo, por lo que no requieren reescribir carrera, tráfico o persecución.
+espaciales de barrera y bloqueos de carretera y asociar más de un oponente por
+evento a sus presets originales. El primer preset y sus parámetros principales
+ya están integrados en el rival de carrera; los frentes restantes siguen
+separados del ciclo fijo, por lo que no requieren reescribir carrera, tráfico o
+persecución.
 
 ## Validación reproducible
 
@@ -27,6 +30,7 @@ La validación host usada para esta auditoría se mantiene fuera del repositorio
 
 - CTest: `D:\\Pryectos PSVITA\\.nfsmw-work\\host-rival-final`.
 - Catálogo y rutas: `D:\\Pryectos PSVITA\\.nfsmw-work\\event-metadata`.
+- Perfiles de evento: `D:\\Pryectos PSVITA\\.nfsmw-work\\event-profile-integration-v3`.
 - Modelos rivales: `D:\\Pryectos PSVITA\\.nfsmw-work\\opponent-models`.
 - Modelo policial: `D:\\Pryectos PSVITA\\.nfsmw-work\\police-models`.
 

@@ -1,6 +1,7 @@
 #include "nfsmw/app/drive_screen.hpp"
 #include "nfsmw/app/drive_hud.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
+#include "nfsmw/drive/opponent_profile.hpp"
 #include "nfsmw/drive/traffic_vehicle.hpp"
 
 #include "nfsmw/assets/resources.hpp"
@@ -230,14 +231,24 @@ bool load_opponent_vehicle_model(
             preferred = "SLR";
         }
     }
+    // Prefer the source PresetRide when a converted pack uses the original
+    // name. The authored rival aliases and generic converted models remain
+    // fallbacks, so adding a new preset never changes the fixed arrays or
+    // breaks packs produced before the profile sidecar existed.
+    const char* profile_preset = event != nullptr &&
+        event->profile_valid && event->opponent_preset[0] != '\0'
+        ? event->opponent_preset : nullptr;
     const char* candidates[] = {
-        preferred, "MUSTANGGT", "SUPRA", "SLR", "RAZOR", "RONNIE",
-        "BULL", "ROG", "WEBSTER",
+        profile_preset, preferred, "MUSTANGGT", "SUPRA", "SLR", "RAZOR",
+        "RONNIE", "BULL", "ROG", "WEBSTER",
     };
     constexpr std::size_t kCandidateCount = sizeof(candidates) /
         sizeof(candidates[0]);
     for (std::size_t index = 0; index < kCandidateCount; ++index) {
         const char* relative_name = candidates[index];
+        if (relative_name == nullptr || relative_name[0] == '\0') {
+            continue;
+        }
         bool duplicate = false;
         for (std::size_t prior = 0; prior < index; ++prior) {
             duplicate = duplicate || std::strcmp(candidates[prior],
@@ -765,6 +776,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
     if (race_route.loaded() &&
         (active_event == nullptr || active_event->kind !=
             drive::EventKind::Pursuit)) {
+        race_opponent_runtime.set_config(
+            drive::opponent_config_for_event(active_event));
         rival_started_ = race_opponent_runtime.start(race_route);
         platform::log("[nfsmw-drive] race rival started=%u\n",
                       rival_started_ ? 1u : 0u);
@@ -806,6 +819,7 @@ void DriveScreen::close() {
     pursuit_runtime.stop();
     pursuit_started_ = false;
     race_opponent_runtime.stop();
+    race_opponent_runtime.set_config({});
     rival_started_ = false;
     for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
         traffic_vehicle_models[model].clear();
@@ -932,6 +946,20 @@ drive::DriveFrameResult DriveScreen::update(drive::VehicleInput input,
     telemetry_.rival_progress = race_opponent_runtime.state().route_distance;
     telemetry_.rival_speed = race_opponent_runtime.state().vehicle.speed;
     telemetry_.rival_recoveries = race_opponent_runtime.state().recoveries;
+    const drive::EventDescriptor* rival_event = career_runtime.current_event();
+    telemetry_.rival_profile_loaded = rival_event != nullptr &&
+        rival_event->profile_valid;
+    telemetry_.rival_difficulty_level = rival_event != nullptr
+        ? rival_event->difficulty_level : -1;
+    telemetry_.rival_skill_level = rival_event != nullptr
+        ? rival_event->opponent_skill_level : -1;
+    std::memset(telemetry_.rival_preset, 0,
+                sizeof(telemetry_.rival_preset));
+    if (rival_event != nullptr) {
+        std::snprintf(telemetry_.rival_preset,
+                      sizeof(telemetry_.rival_preset), "%s",
+                      rival_event->opponent_preset);
+    }
     telemetry_.rival_status = race_opponent_runtime.state().status;
     telemetry_.opponent_vehicle_loaded = opponent_vehicle_model.loaded();
     telemetry_.opponent_vehicle_triangles = opponent_vehicle_model.triangle_count();
