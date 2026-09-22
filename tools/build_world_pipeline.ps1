@@ -50,6 +50,9 @@ if ($MaxInstances -gt 0) {
     $exportArguments += @('--max-instances', $MaxInstances.ToString())
 }
 Invoke-Checked 'python' $exportArguments
+if (-not (Test-Path -LiteralPath (Join-Path $exportRoot 'world-materials.json') -PathType Leaf)) {
+    throw "El conversor no produjo world-materials.json en $exportRoot"
+}
 
 Write-Host "[3/4] Validando el pack espacial"
 Invoke-Checked $packProbe @($exportRoot)

@@ -132,6 +132,9 @@ copy_optional_world_pack() {
     if [[ -f "$WORLD_PACK_ROOT/world-export.json" ]]; then
         cp -f "$WORLD_PACK_ROOT/world-export.json" "$PACKAGE_ROOT/nfsmw/WORLD/world-export.json"
     fi
+    if [[ -f "$WORLD_PACK_ROOT/world-materials.json" ]]; then
+        cp -f "$WORLD_PACK_ROOT/world-materials.json" "$PACKAGE_ROOT/nfsmw/WORLD/world-materials.json"
+    fi
     echo "Pack espacial NFWI/NFWT copiado: $PACKAGE_ROOT/nfsmw/WORLD"
 }
 

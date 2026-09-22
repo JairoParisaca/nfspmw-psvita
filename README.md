@@ -137,6 +137,10 @@ Vita la consuma. `world-export.json` conserva el inventario, el origen y las
 limitaciones de esta primera versión: colores diagnósticos en lugar de
 materiales TPK, sin colisiones ni eventos dinámicos y 24.675 instancias que
 requieren resolver plantillas LOD adicionales.
+`world-materials.json` queda al lado del pack con 9.826 mallas disponibles (de
+las que 8.587 se usan en el pack), sus nombres y los índices de textura de
+cada descriptor; esa frontera permite
+añadir materiales reales sin rehacer el streaming geométrico.
 
 La primera capa del streamer está en `nfsmw_stream_cache_test`: usa una cola
 priorizada (`High`, `Normal`, `Low`) y una caché LRU con presupuesto fijo en
@@ -550,7 +554,7 @@ tools/package_vita.sh \
   "$PACKAGE_ROOT"
 ```
 
-El empaquetador copia `world.nfi`, `world.nfp` y el informe opcional a
+El empaquetador copia `world.nfi`, `world.nfp` y los informes opcionales a
 `$PACKAGE_ROOT/nfsmw/WORLD/`; el runtime Vita podrá abrir esa carpeta como
 raíz de `WorldRuntime` en la siguiente integración de la pantalla de juego.
 

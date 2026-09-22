@@ -592,6 +592,31 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             for row in table:
                 index.write(struct.pack("<iiIII", *row))
 
+        # Keep the material boundary independent from the geometry pack.  The
+        # first pack uses diagnostic colors, but this manifest preserves the
+        # descriptor texture indices and object names needed to attach TPK
+        # textures later without re-reading or rewriting world.nfp.
+        material_records = []
+        for mesh in sorted(meshes.values(), key=lambda candidate: candidate.key):
+            texture_indices = sorted({descriptor.texture_index
+                                      for descriptor in mesh.descriptors})
+            material_records.append({
+                "key": mesh.key,
+                "name": mesh.name,
+                "texture_indices": texture_indices,
+                "descriptors": len(mesh.descriptors),
+            })
+        material_manifest = output / "world-materials.json"
+        material_manifest.write_text(json.dumps({
+            "schema": "nfsmw-original-world-materials/v1",
+            "source": str(source),
+            "records": material_records,
+            "limitations": [
+                "texture indices still require a TPK name/hash resolver",
+                "world.nfp version 1 continues to use diagnostic colors",
+            ],
+        }, indent=2), encoding="utf-8")
+
         report = {
             "schema": "nfsmw-original-world-export/v1",
             "source": str(source),
@@ -608,6 +633,9 @@ def export(game_root: Path, output: Path, max_instances: int | None) -> dict:
             "cell_metres": CELL_INT,
             "tiles": len(table),
             "pack_bytes": pack_offset,
+            "material_manifest": str(material_manifest),
+            "material_records": len(material_records),
+            "meshes_available": len(meshes),
             **counters,
             "lod_fallbacks": scenery_report["lod_fallbacks"],
             "textured": False,

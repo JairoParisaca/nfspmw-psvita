@@ -67,6 +67,11 @@ suelo. El exportador dejó 24.675 instancias sin resolver porque no existe una
 plantilla estática segura para ellas; se registran en `world-export.json` en
 lugar de inventar geometría.
 
+También genera `world-materials.json` con 9.826 mallas disponibles (8.587 se
+usan en el pack) y sus índices de textura. El pack sigue usando colores
+diagnósticos, pero la manifestación separada deja lista la unión con
+TPK/`TextureCache` sin volver a recorrer el BUN.
+
 `nfsmw_original_world_runtime_smoke` abre ese pack con `WorldRuntime`, recorre
 los 4.633 tiles, comprueba límites y finitud, carga la primera vecindad y
 rasteriza una vista real. La última validación produjo 4.369 triángulos de
