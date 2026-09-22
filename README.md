@@ -185,7 +185,9 @@ FNTF/HUD originales cuando se conecte el backend de Vita.
 instalación PC (`TRAF4DSEDA` y `TRAFTAXI`) a `NFCT`/`NFAW` y un atlas `RGBA8`
 de 512×512. El pipeline los deja en `WORLD/TRAFFIC` dentro de
 `NFSMW_PORT_WORK_ROOT`; `DriveScreen` los carga con pools fijos y usa el
-billboard existente si el pack opcional falta.
+billboard existente si el pack opcional falta. `NFAW` conserva las piezas,
+pivotes y radio de ruedas: el giro se acumula por agente y se aplica al modelo
+sin mezclar esa animación con la física.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
@@ -609,8 +611,9 @@ copia `textures.nfi`, `textures.nft` y sus manifiestos a
 recursos desde la misma raíz. Si el pack contiene `traffic.nft`, también lo
 copia a `WORLD/`. Si contiene `first.nfr`, copia también la ruta de carrera;
 si contiene `TRAFFIC`, copia sus modelos `NFCT/NFAW` y atlas RGBA; `DriveScreen`
-activa tráfico y carrera derivados de las carreteras y dibuja los modelos
-originales cuando están disponibles.
+activa tráfico y carrera derivados de las carreteras, anima las ruedas cuando
+la metadata está disponible y dibuja los modelos originales cuando están
+disponibles.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
