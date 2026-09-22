@@ -317,6 +317,12 @@ en `event-barriers.json` con el mismo origen espacial del pack; así el catálog
 de eventos puede resolverlas sin mezclar geometría dinámica con los tiles
 residentes.
 
+`tools/original_barrier_map.py` es el adaptador host para la última frontera:
+recibe bindings explícitos entre una instancia del manifiesto y un
+`BARRIER_SPLINE_*`, calcula la fracción sobre la ruta NFR1 y rechaza una
+distancia fuera del umbral. El runtime sólo recibe el sidecar NFB1/v2 ya
+validado.
+
 ## Builds reproducibles y desechables
 
 En Windows, `tools/build_host.py` usa el compilador y CMake ya presentes en el

@@ -65,7 +65,10 @@ Las tres familias de barrera controladas por evento (`TRACKBARRIERPLAYER`,
 `event-barriers.json` junto al pack. El archivo contiene sólo transformaciones
 espaciales derivadas y queda separado del renderer estático; todavía requiere
 el vínculo externo entre cada instancia y su `BARRIER_SPLINE_*` antes de
-convertirse en fracción NFB1/v2.
+convertirse en fracción NFB1/v2. `tools/original_barrier_map.py` resuelve esa
+frontera cuando el binding está verificado: proyecta el índice de instancia
+sobre el NFR1 del evento, valida la distancia y emite el JSON que consume
+`original_event_catalog.py --barrier-map`.
 
 La extensión texturizada ya está implementada con `--textured`: escribe
 `NFWI` versión 3 y `NFWT` versión 2, conserva UV por triángulo y convierte los

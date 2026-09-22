@@ -1,6 +1,6 @@
 # NFSMW PS Vita — primer núcleo de port
 
-Versión del port: **0.2.0**. El historial está en
+Versión del port: **0.3.0**. El historial está en
 [`CHANGELOG.md`](CHANGELOG.md) y el valor de automatización en
 [`VERSION`](VERSION). Los cambios de formato se incrementan por separado y
 mantienen lectores compatibles cuando es posible.
@@ -769,7 +769,10 @@ barreras activas con telemetría explícita. Si se proporciona `--barrier-map`,
 el sidecar NFB1/v2 conserva fracciones de ruta verificadas por un conversor de
 instancias; las entradas que no tengan mapa mantienen el fallback provisional.
 El mapa usa un JSON pequeño como `{"events":{"16.1.0":{"230":0.18}}}` y se
-activa con `--barrier-map ruta.json`.
+activa con `--barrier-map ruta.json`. Para obtener esas fracciones desde las
+instancias exportadas, `tools/original_barrier_map.py` recibe un binding
+explícito `evento → spline → índice` y rechaza candidatos que queden fuera de
+la distancia máxima de la ruta; no adivina asociaciones privadas.
 
 El smoke acepta el atlas como segundo argumento, el grafo NFTR como tercero,
 la ruta NFR1 como cuarto, el directorio NFCT del jugador como quinto y el

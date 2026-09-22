@@ -4,6 +4,14 @@ Este proyecto usa versionamiento semántico. Las versiones `0.x` indican que la
 API y los formatos del port todavía pueden evolucionar; cada cambio de formato
 mantiene un lector compatible o incrementa la versión del sidecar.
 
+## 0.3.0 — 2026-09-22
+
+- Añadido `tools/original_barrier_map.py`, que convierte bindings explícitos de
+  instancias espaciales a fracciones NFB1/v2 y valida su distancia contra la
+  ruta NFR1.
+- Cada registro de `event-barriers.json` conserva un índice estable para que
+  el binding sea reproducible.
+
 ## 0.2.0 — 2026-09-22
 
 - Añadido NFB1/v2 para fracciones espaciales exactas por `BARRIER_SPLINE_*`,
@@ -21,4 +29,3 @@ mantiene un lector compatible o incrementa la versión del sidecar.
 - `MINOR`: capacidad nueva compatible, como un sidecar versionado o una nueva
   fuente de recursos.
 - `PATCH`: corrección compatible sin cambio de contrato.
-

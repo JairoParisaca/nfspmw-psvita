@@ -728,6 +728,7 @@ def export(game_root: Path, output: Path, max_instances: int | None,
                 event_barrier_templates.add(key)
                 for item in dynamic_items:
                     event_barrier_instances.append({
+                        "index": len(event_barrier_instances),
                         "key": item.key,
                         "name": item.name,
                         "template_name": mesh.name,
