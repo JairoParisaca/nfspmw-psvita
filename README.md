@@ -1,5 +1,10 @@
 # NFSMW PS Vita — primer núcleo de port
 
+Versión del port: **0.2.0**. El historial está en
+[`CHANGELOG.md`](CHANGELOG.md) y el valor de automatización en
+[`VERSION`](VERSION). Los cambios de formato se incrementan por separado y
+mantienen lectores compatibles cuando es posible.
+
 Este proyecto reconstruye una ejecución nativa para PS Vita a partir de la
 ingeniería inversa pública/comunitaria de NFSMW 2005 y de los recursos de una
 copia legal del usuario.
@@ -169,25 +174,28 @@ material compactos; sin ese parámetro se conserva el pack v2 de diagnóstico.
 `-MaxInstances 100` produce un pack pequeño para una prueba rápida; la
 ejecución sin límite recorre toda la instalación.
 
-La ejecución completa sobre la instalación local produce 18.555 tiles, 77.745
-instancias deduplicadas y un pack geométrico de 329.097.160 bytes. El
-exportador descubre 19.794 mallas mediante 20.358 grupos válidos, conserva
-6.713.744 triángulos fuente y deja solo 3 instancias renderizables sin
-plantilla; otras 35 referencias son sonidos, animaciones o sombras que se
-omiten deliberadamente. La
+La ejecución completa sobre la instalación local produce 18.555 tiles, 70.726
+instancias estáticas deduplicadas y un pack geométrico de 327.809.640 bytes.
+El exportador descubre 19.794 mallas mediante 20.358 grupos válidos, conserva
+6.685.936 triángulos estáticos y separa 6.952 instancias dinámicas de barrera
+en `event-barriers.json`; otras 35 referencias son sonidos, animaciones o
+sombras que se omiten deliberadamente. La
 fragmentación por celdas se hace recortando los triángulos en sus límites, por
 lo que `TileStream` carga sectores acotados sin duplicar una cara completa en
 todas las celdas que atraviesa. `world-export.json` conserva el inventario, el
-origen y las limitaciones restantes: el pack no contiene una malla de colisión
-separada ni eventos dinámicos; el runtime deriva el contacto básico de las
-caras casi verticales residentes.
+origen y las limitaciones restantes. Las plantillas dinámicas
+`TRACKBARRIERPLAYER`, `TRACKBARRIERTRAFFIC` y `TRACKBARRIERLOCKED` quedan fuera
+del pack estático y sus transformaciones se escriben en
+`event-barriers.json`; el runtime puede decidir su activación desde `events.nfb`
+sin duplicarlas en cada celda. El pack no contiene una malla de colisión
+separada y el runtime deriva el contacto básico de las caras casi verticales
+residentes.
 `world-materials.json` queda al lado del pack con los nombres, hashes e índices
 de textura de las 19.794 mallas; esa frontera permite añadir materiales reales
 sin rehacer el streaming geométrico.
-Con `--textured`, el mismo mundo ocupa 537.052.796 bytes, conserva 7.426.987
-triángulos espaciales y 7.426.987 registros UV/material; el lector valida la
-versión 3 y mantiene el límite externo en 768 MiB sin cambiar la API de
-`WorldRuntime`.
+Con `--textured`, el mismo límite y formato NFWI v3/NFWT v2 conserva UV y
+materiales por triángulo; el lector valida la versión 3 y mantiene el límite
+externo en 768 MiB sin cambiar la API de `WorldRuntime`.
 
 El extractor `tools/original_world_texture_pack.py` prepara el atlas NFTP
 desde los BPACK del juego. Busca por hash exacto en `TRACKS`, `GLOBAL` y el

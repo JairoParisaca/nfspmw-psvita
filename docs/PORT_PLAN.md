@@ -60,6 +60,13 @@ dependencias descargadas:
    el resultado con `nfsmw_world_pack_probe`; las texturas por material quedan
    como extensión versionada.
 
+Las tres familias de barrera controladas por evento (`TRACKBARRIERPLAYER`,
+`TRACKBARRIERTRAFFIC` y `TRACKBARRIERLOCKED`) se conservan como
+`event-barriers.json` junto al pack. El archivo contiene sólo transformaciones
+espaciales derivadas y queda separado del renderer estático; todavía requiere
+el vínculo externo entre cada instancia y su `BARRIER_SPLINE_*` antes de
+convertirse en fracción NFB1/v2.
+
 La extensión texturizada ya está implementada con `--textured`: escribe
 `NFWI` versión 3 y `NFWT` versión 2, conserva UV por triángulo y convierte los
 hashes originales a 3.116 IDs compactos aceptados por `TilePackReader`. El
@@ -67,12 +74,13 @@ pack completo ocupa 537.052.796 bytes y conserva 7.426.987 fragmentos
 espaciales; `WorldRuntime` lo abre y rasteriza con la misma cola acotada.
 
 La ejecución completa sobre la instalación local generó 18.555 tiles y un pack
-geométrico de 329.097.160 bytes. Conserva 77.745 instancias deduplicadas,
-6.713.744 triángulos fuente y 636.082 triángulos de carretera para consultas
-de suelo. El escaneo adicional de grupos recuperó 19.794 mallas y dejó solo 3
-instancias renderizables sin plantilla; otras 35 referencias son sonidos,
-animaciones o sombras omitidas deliberadamente. Ambos contadores quedan en
-`world-export.json` en lugar de inventar geometría.
+geométrico estático de 327.809.640 bytes. Conserva 70.726 instancias
+deduplicadas, 6.685.936 triángulos estáticos y 636.082 triángulos de carretera
+para consultas de suelo. Las 6.952 instancias dinámicas de barrera se escriben
+en `event-barriers.json`; el escaneo adicional de grupos recuperó 19.794
+mallas y dejó 35 referencias de sonidos, animaciones o sombras omitidas
+deliberadamente. Ambos contadores quedan en `world-export.json` sin inventar
+geometría.
 
 También genera `world-materials.json` con los nombres, hashes originales e IDs
 compactos de textura de esas 19.794 mallas. El pack puede seguir usando

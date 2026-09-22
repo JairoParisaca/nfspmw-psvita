@@ -311,7 +311,11 @@ quedan asociadas a sus nombres para resolver LOD. `tools/original_world_export.p
 ya transforma esas referencias a `NFWI/NFWT`, y `WorldRuntime` las valida y
 rasteriza en host con la misma cola acotada que recibirá el backend Vita. El
 pack conserva colores diagnósticos mientras se integra la búsqueda de
-materiales TPK, sin copiar el `world.json` generado por Karl.
+materiales TPK, sin copiar el `world.json` generado por Karl. Las instancias
+`TRACKBARRIERPLAYER`, `TRACKBARRIERTRAFFIC` y `TRACKBARRIERLOCKED` se escriben
+en `event-barriers.json` con el mismo origen espacial del pack; así el catálogo
+de eventos puede resolverlas sin mezclar geometría dinámica con los tiles
+residentes.
 
 ## Builds reproducibles y desechables
 

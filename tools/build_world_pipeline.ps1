@@ -83,6 +83,9 @@ Invoke-Checked 'python' $exportArguments
 if (-not (Test-Path -LiteralPath (Join-Path $exportRoot 'world-materials.json') -PathType Leaf)) {
     throw "El conversor no produjo world-materials.json en $exportRoot"
 }
+if (-not (Test-Path -LiteralPath (Join-Path $exportRoot 'event-barriers.json') -PathType Leaf)) {
+    throw "El conversor no produjo event-barriers.json en $exportRoot"
+}
 
 if ($Textured) {
     if (-not (Test-Path -LiteralPath $texturePacker -PathType Leaf)) {

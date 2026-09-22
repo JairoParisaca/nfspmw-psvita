@@ -127,6 +127,22 @@ OBJECT_MARKERS = (
     "FX_",
 )
 
+# These templates are authored in the original world bundle but are controlled
+# by event state. Keeping them in the static tile pack makes every event pay
+# for all variants and prevents the event catalog from deciding visibility.
+# They are exported to a bounded sidecar instead, where a later spline mapper
+# can select only the instances required by the active event.
+EVENT_BARRIER_MARKERS = (
+    "TRACKBARRIERPLAYER",
+    "TRACKBARRIERTRAFFIC",
+    "TRACKBARRIERLOCKED",
+)
+
+
+def is_event_barrier_name(name: str) -> bool:
+    upper = name.upper()
+    return any(marker in upper for marker in EVENT_BARRIER_MARKERS)
+
 
 def object_name(data: mmap.mmap, begin: int, end: int) -> str:
     limit = min(end, begin + 0x120)
@@ -676,6 +692,8 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             grouped[item.key].append(item)
 
         tiles: dict[tuple[int, int], list[bytearray]] = {}
+        event_barrier_instances: list[dict] = []
+        event_barrier_templates: set[int] = set()
         counters = {
             "instances": 0,
             "triangles": 0,
@@ -693,14 +711,39 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             "textured_triangles": 0,
             "invalid_uv_triangles": 0,
             "resolved_material_triangles": 0,
+            "event_barrier_instances": 0,
         }
         for key, item_group in grouped.items():
             mesh = meshes[key]
             counters["templates"] += 1
             upper = mesh.name.upper()
             if upper.startswith("SHD") or upper.startswith("SHADOW") or \
-                    "TRACKBARRIERPLAYER" in upper or upper.startswith("SKY"):
+                    upper.startswith("SKY"):
                 continue
+            mesh_is_dynamic = is_event_barrier_name(mesh.name)
+            dynamic_items = (list(item_group) if mesh_is_dynamic else
+                             [item for item in item_group
+                              if is_event_barrier_name(item.name)])
+            if dynamic_items:
+                event_barrier_templates.add(key)
+                for item in dynamic_items:
+                    event_barrier_instances.append({
+                        "key": item.key,
+                        "name": item.name,
+                        "template_name": mesh.name,
+                        "position": [
+                            item.position[0] - origin[0],
+                            item.position[1] - origin[1],
+                            item.position[2] - origin[2],
+                        ],
+                        "rotation": list(item.rotation),
+                    })
+                counters["event_barrier_instances"] += len(dynamic_items)
+                item_group = ([] if mesh_is_dynamic else
+                              [item for item in item_group
+                               if not is_event_barrier_name(item.name)])
+                if not item_group:
+                    continue
             road = upper.startswith("TRN") and not any(
                 word in upper for word in ("WATER", "OCEAN", "SKY")
             )
@@ -854,6 +897,21 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             ],
         }, indent=2), encoding="utf-8")
 
+        event_barrier_manifest = output / "event-barriers.json"
+        event_barrier_manifest.write_text(json.dumps({
+            "schema": "nfsmw-original-event-barriers/v1",
+            "source": str(source),
+            "origin": origin,
+            "templates": len(event_barrier_templates),
+            "instances": len(event_barrier_instances),
+            "records": event_barrier_instances,
+            "limitations": [
+                "world instances are spatial candidates only",
+                "BARRIER_SPLINE identifiers are not inferred from template keys",
+                "event activation remains owned by events.nfb",
+            ],
+        }, indent=2), encoding="utf-8")
+
         report = {
             "schema": "nfsmw-original-world-export/v1",
             "source": str(source),
@@ -872,6 +930,8 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             "pack_bytes": pack_offset,
             "material_manifest": str(material_manifest),
             "material_records": len(material_records),
+            "event_barrier_manifest": str(event_barrier_manifest),
+            "event_barrier_templates": len(event_barrier_templates),
             "meshes_available": len(meshes),
             "material_count": len(texture_hashes),
             **counters,
@@ -879,7 +939,8 @@ def export(game_root: Path, output: Path, max_instances: int | None,
             "textured": textured,
             "limitations": [
                 "diffuse materials use diagnostic colors in version 1",
-                "collision and dynamic event geometry are not exported",
+                "collision is not exported",
+                "dynamic event geometry is kept in event-barriers.json",
                 "source coordinates use a derived bounding-box origin",
             ],
         }
