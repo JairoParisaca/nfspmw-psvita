@@ -2,9 +2,12 @@
 #include <fcntl.h>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #ifdef _WIN32
+#include <direct.h>
 #include <io.h>
 #include <sys/stat.h>
+#include <cerrno>
 #else
 #include <unistd.h>
 #endif
@@ -48,6 +51,38 @@ std::int64_t seek_file(FileHandle file, std::int64_t offset, int origin) {
     return _lseeki64(file, offset, native);
 #else
     return ::lseek(file, offset, native);
+#endif
+}
+bool make_directory(const char* path) {
+    if (path == nullptr || path[0] == '\0') return false;
+#ifdef _WIN32
+    char current[512]{};
+    const std::size_t length = std::strlen(path);
+    if (length == 0u || length >= sizeof(current)) return false;
+    std::memcpy(current, path, length + 1u);
+    const auto ensure = [](const char* candidate) {
+        const int result = _mkdir(candidate);
+        if (result == 0 || errno == EEXIST) {
+            struct _stat info{};
+            const int stat_result = _stat(candidate, &info);
+            const bool directory = stat_result == 0 &&
+                (info.st_mode & _S_IFDIR) != 0;
+            return directory;
+        }
+        return false;
+    };
+    for (std::size_t index = 0u; index < length; ++index) {
+        if (current[index] != '/' && current[index] != '\\') continue;
+        if (index == 0u || current[index - 1u] == ':') continue;
+        const char separator = current[index];
+        current[index] = '\0';
+        const bool created = ensure(current);
+        current[index] = separator;
+        if (!created) return false;
+    }
+    return ensure(current);
+#else
+    return ::mkdir(path, 0777) == 0 || errno == EEXIST;
 #endif
 }
 void log(const char* format, ...) {

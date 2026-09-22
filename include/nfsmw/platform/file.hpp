@@ -13,5 +13,6 @@ int close_file(FileHandle file);
 int read_file(FileHandle file, void* output, unsigned bytes);
 int write_file(FileHandle file, const void* input, unsigned bytes);
 std::int64_t seek_file(FileHandle file, std::int64_t offset, int origin);
+bool make_directory(const char* path);
 void log(const char* format, ...);
 } // namespace nfsmw::platform

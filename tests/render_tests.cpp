@@ -9,6 +9,7 @@
 #include "nfsmw/drive/race_runtime.hpp"
 #include "nfsmw/drive/event_barrier_catalog.hpp"
 #include "nfsmw/drive/event_barrier_runtime.hpp"
+#include "nfsmw/drive/career_store.hpp"
 #include "nfsmw/drive/career_runtime.hpp"
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/pursuit_runtime.hpp"
@@ -1236,6 +1237,46 @@ void test_event_barrier_catalog() {
     std::filesystem::remove_all(root);
 }
 
+void test_career_store() {
+    const std::filesystem::path root = test_work_root() / "career-store";
+    std::filesystem::remove_all(root);
+    nfsmw::drive::CareerStore store;
+    nfsmw::drive::CareerSaveRecord loaded{};
+    assert(store.load(root.string().c_str(), loaded) ==
+           nfsmw::drive::CareerStoreStatus::Missing);
+    nfsmw::drive::CareerSaveRecord saved{};
+    std::strncpy(saved.alias, "JAIRO", sizeof(saved.alias) - 1u);
+    saved.completed_mask = 3u;
+    saved.current_event = 2u;
+    saved.wins = 2u;
+    saved.attempts = 3u;
+    saved.status = 1u;
+    assert(store.save(root.string().c_str(), saved));
+    saved.completed_mask = 7u;
+    saved.current_event = 3u;
+    saved.wins = 3u;
+    saved.attempts = 4u;
+    assert(store.save(root.string().c_str(), saved));
+    assert(store.load(root.string().c_str(), loaded) ==
+           nfsmw::drive::CareerStoreStatus::Loaded);
+    assert(loaded.sequence == 2u && loaded.completed_mask == 7u &&
+           loaded.current_event == 3u &&
+           std::strcmp(loaded.alias, "JAIRO") == 0);
+
+    {
+        std::fstream corrupt(root / "career-1.nfs",
+                             std::ios::in | std::ios::out | std::ios::binary);
+        assert(corrupt.is_open());
+        corrupt.seekp(40);
+        const char byte = '\x7f';
+        corrupt.write(&byte, 1);
+    }
+    assert(store.load(root.string().c_str(), loaded) ==
+           nfsmw::drive::CareerStoreStatus::Loaded);
+    assert(loaded.sequence == 1u && loaded.completed_mask == 3u);
+    std::filesystem::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -1254,6 +1295,7 @@ int main() {
     test_traffic_vehicle_pack();
     test_event_catalog_and_career();
     test_event_barrier_catalog();
+    test_career_store();
 
     nfsmw::render::TriangleBudget budget(4);
     assert(budget.take_indices(15) == 4);

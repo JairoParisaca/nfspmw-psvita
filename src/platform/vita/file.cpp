@@ -1,8 +1,10 @@
 #include "nfsmw/platform/file.hpp"
 #include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
 #include <psp2/kernel/clib.h>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 namespace nfsmw::platform {
 FileHandle open_file(const char* path, int flags, int mode) {
@@ -20,6 +22,29 @@ int write_file(FileHandle file, const void* input, unsigned bytes) {
 }
 std::int64_t seek_file(FileHandle file, std::int64_t offset, int origin) {
     return sceIoLseek(file, offset, origin == SeekEnd ? SCE_SEEK_END : SCE_SEEK_SET);
+}
+bool make_directory(const char* path) {
+    if (path == nullptr || path[0] == '\0') return false;
+    char current[256]{};
+    const std::size_t length = std::strlen(path);
+    if (length == 0u || length >= sizeof(current)) return false;
+    std::memcpy(current, path, length + 1u);
+    const auto ensure = [](const char* candidate) {
+        SceIoStat stat{};
+        return sceIoMkdir(candidate, 0777) >= 0 ||
+            sceIoGetstat(candidate, &stat) >= 0;
+    };
+    for (std::size_t index = 0u; index < length; ++index) {
+        if (current[index] != '/') continue;
+        if (index == 0u || (index > 0u && current[index - 1u] == ':')) {
+            continue;
+        }
+        current[index] = '\0';
+        const bool created = ensure(current);
+        current[index] = '/';
+        if (!created) return false;
+    }
+    return ensure(current);
 }
 void log(const char* format, ...) {
     char message[2048];

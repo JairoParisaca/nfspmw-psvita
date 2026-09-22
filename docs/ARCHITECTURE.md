@@ -122,6 +122,12 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   actual, intentos, victorias y máscara de completados. Permite reintentos sin
   perder progreso y sólo desbloquea el siguiente evento cuando el anterior se
   gana; no depende del renderer ni de un formato de guardado concreto.
+- `drive/career_store` separa la persistencia de esa simulación: escribe dos
+  ranuras NFS1 de tamaño fijo con secuencia y CRC32, valida alias y límites al
+  leer y conserva la ranura anterior si la última escritura queda corrupta.
+  La ruta se crea mediante la frontera de plataforma, de modo que el mismo
+  formato puede usarse en host y Vita3K/Vita sin introducir asignaciones
+  dinámicas ni importar partidas del PC.
 - `drive/traffic_graph` lee el grafo NFTR que usa la referencia, comprueba que
   cada enlace continúa en el extremo correcto y expone muestreo de carriles con
   almacenamiento del llamador. El simulador de NPC podrá sustituirse sin tocar
