@@ -53,6 +53,7 @@ add_library(nfsmw_drive STATIC
     src/drive/race_runtime.cpp
     src/drive/traffic_graph.cpp
     src/drive/traffic_simulation.cpp
+    src/drive/traffic_vehicle.cpp
 )
 target_include_directories(nfsmw_drive PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(nfsmw_drive PUBLIC nfsmw_platform)

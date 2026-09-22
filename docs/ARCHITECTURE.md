@@ -104,6 +104,10 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
   la aplicación. Tiene spawn explícito, streaming lógico por enlaces, control
   con look-ahead acotado, separación longitudinal, spawn determinista alrededor
   del jugador y despawn por distancia.
+- `drive/traffic_vehicle` carga los paquetes NFCT/NFAW y sus atlas RGBA desde
+  memoria proporcionada por la aplicación. `DriveScreen` puede dibujar dos
+  modelos originales (`TRAF4DSEDA` y `TRAFTAXI`) con el mismo `RenderBackend`,
+  dejando el billboard como fallback si el pack opcional no está instalado.
 - `drive/vehicle_contact` separa la respuesta de colisión del integrador. Usa
   cuatro combinaciones de dos círculos por vehículo, corrige penetración,
   aplica impulso simétrico y registra daño en cuatro cuadrantes; el callback de
@@ -124,7 +128,8 @@ las partes que se pueden verificar sin depender del SDK ni de una consola:
 
 `nfsmw::app::DriveScreen` conecta ahora esta composición con Quick Race. En
 Vita resuelve `WORLD/world.nfi`, el atlas opcional, `WORLD/traffic.nft` y
-`WORLD/first.nfr`, selecciona una celda con carretera para el arranque,
+`WORLD/first.nfr`, además de `WORLD/TRAFFIC/*/car.nfc` y `car.rgba` cuando
+existen. Selecciona una celda con carretera para el arranque,
 traduce `SceCtrlData` a `VehicleInput` y actualiza y dibuja el mundo en el
 framebuffer. Sus pools son estáticos y acotados; `open_at` permite probar la
 misma integración con un pack generado desde el host. `TrafficGraph` conserva

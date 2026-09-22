@@ -1,5 +1,6 @@
 #include "nfsmw/app/drive_screen.hpp"
 #include "nfsmw/app/drive_hud.hpp"
+#include "nfsmw/drive/traffic_vehicle.hpp"
 
 #include "nfsmw/assets/resources.hpp"
 #include "nfsmw/platform/file.hpp"
@@ -18,6 +19,9 @@ constexpr unsigned kTextureEntries = 256;
 constexpr std::size_t kTextureBytes = 16u * 1024u * 1024u;
 constexpr unsigned kTrafficRoadCapacity = 65536;
 constexpr unsigned kTrafficAgentCapacity = 32;
+constexpr unsigned kTrafficVehicleModelCapacity = 2;
+constexpr unsigned kTrafficVehicleTriangleCapacity = 4096;
+constexpr std::size_t kTrafficVehicleAtlasPixels = 512u * 512u;
 constexpr unsigned kRacePointCapacity = 4096;
 constexpr unsigned kRaceGateCapacity = 32;
 constexpr unsigned kScreenWidth = 960;
@@ -37,6 +41,21 @@ alignas(16) drive::TrafficGraph traffic_graph(traffic_roads,
                                                 kTrafficRoadCapacity);
 alignas(16) drive::TrafficSimulation traffic_simulation(
     traffic_agents, kTrafficAgentCapacity, &traffic_graph);
+alignas(64) drive::TrafficVehicleTriangle traffic_vehicle_triangles[
+    kTrafficVehicleModelCapacity][kTrafficVehicleTriangleCapacity];
+alignas(64) std::uint32_t traffic_vehicle_atlases[
+    kTrafficVehicleModelCapacity][kTrafficVehicleAtlasPixels];
+alignas(16) drive::TrafficVehiclePack traffic_vehicle_models[
+    kTrafficVehicleModelCapacity] = {
+        drive::TrafficVehiclePack(traffic_vehicle_triangles[0],
+                                  kTrafficVehicleTriangleCapacity,
+                                  traffic_vehicle_atlases[0],
+                                  kTrafficVehicleAtlasPixels),
+        drive::TrafficVehiclePack(traffic_vehicle_triangles[1],
+                                  kTrafficVehicleTriangleCapacity,
+                                  traffic_vehicle_atlases[1],
+                                  kTrafficVehicleAtlasPixels),
+    };
 alignas(16) drive::Point3 race_points[kRacePointCapacity];
 alignas(16) float race_lengths[kRacePointCapacity];
 alignas(16) drive::RaceGate race_gates[kRaceGateCapacity];
@@ -104,6 +123,33 @@ bool join_path(const char* directory, const char* name, char* output,
     const int written = std::snprintf(output, capacity, "%s/%s", directory,
                                       name);
     return written > 0 && static_cast<std::size_t>(written) < capacity;
+}
+
+unsigned load_traffic_vehicle_models(const char* world_root) {
+    static const char* const names[kTrafficVehicleModelCapacity] = {
+        "TRAF4DSEDA", "TRAFTAXI"};
+    unsigned loaded = 0;
+    for (unsigned index = 0; index < kTrafficVehicleModelCapacity; ++index) {
+        char directory[320]{};
+        const int written = std::snprintf(directory, sizeof(directory),
+                                          "%s/TRAFFIC/%s", world_root,
+                                          names[index]);
+        if (written <= 0 || static_cast<std::size_t>(written) >=
+                                sizeof(directory)) {
+            traffic_vehicle_models[index].clear();
+            continue;
+        }
+        if (traffic_vehicle_models[index].load(directory)) {
+            ++loaded;
+            platform::log("[nfsmw-drive] traffic model=%s triangles=%u\n",
+                          names[index], static_cast<unsigned>(
+                              traffic_vehicle_models[index].triangle_count()));
+        } else {
+            platform::log("[nfsmw-drive] traffic model absent=%s; billboard fallback\n",
+                          names[index]);
+        }
+    }
+    return loaded;
 }
 
 float triangle_center(const world::TilePackTriangle& triangle,
@@ -293,6 +339,9 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         close();
         return false;
     }
+    // Generated traffic models are optional. Keep the simulation usable with
+    // only NFTR by retaining the colored billboard fallback below.
+    (void)load_traffic_vehicle_models(world_root_);
     if (traffic_path_[0] == '\0') {
         char candidate[sizeof(traffic_path_)]{};
         if (join_path(world_root_, "traffic.nft", candidate,
@@ -368,7 +417,8 @@ bool DriveScreen::open_at(const char* world_root, const char* texture_root,
         const drive::VehicleState* player_state = drive_scene.runtime().player();
         unsigned spawned = 0;
         if (player_state != nullptr) {
-            for (unsigned model = 0; model < kTrafficAgentCapacity; ++model) {
+            for (unsigned attempt = 0; attempt < kTrafficAgentCapacity; ++attempt) {
+                const unsigned model = attempt % kTrafficVehicleModelCapacity;
                 if (traffic_simulation.spawn_auto(
                         *player_state, seed, {}, model,
                         world::WorldRuntime::ground_query, &world_scene.runtime())) {
@@ -431,6 +481,9 @@ void DriveScreen::close() {
     std::memset(traffic_path_, 0, sizeof(traffic_path_));
     std::memset(race_path_, 0, sizeof(race_path_));
     traffic_graph.clear();
+    for (unsigned model = 0; model < kTrafficVehicleModelCapacity; ++model) {
+        traffic_vehicle_models[model].clear();
+    }
     race_route.clear();
     telemetry_ = {};
 }
@@ -582,6 +635,78 @@ std::size_t DriveScreen::render_traffic(
     for (unsigned index = 0; index < kTrafficAgentCapacity; ++index) {
         const drive::TrafficAgent* agent = traffic_simulation.agent(index);
         if (agent == nullptr || !agent->active) {
+            continue;
+        }
+        const drive::TrafficVehiclePack& model = traffic_vehicle_models[
+            agent->model % kTrafficVehicleModelCapacity];
+        if (model.loaded()) {
+            // Keep traffic bounded independently from the world triangle
+            // budget. The first body/wheel records are enough for a readable
+            // silhouette, while a GPU backend can raise this cap later.
+            constexpr std::size_t kMaxModelTrianglesPerAgent = 96;
+            render::RenderPrimitive batch[kMaxModelTrianglesPerAgent]{};
+            std::size_t batch_count = 0;
+            const float forward_x = std::sin(agent->vehicle.yaw);
+            const float forward_y = std::cos(agent->vehicle.yaw);
+            const float side_x = forward_y;
+            const float side_y = -forward_x;
+            const std::size_t triangle_limit = model.triangle_count() <
+                kMaxModelTrianglesPerAgent ? model.triangle_count() :
+                kMaxModelTrianglesPerAgent;
+            for (std::size_t triangle_index = 0;
+                 triangle_index < triangle_limit; ++triangle_index) {
+                const drive::TrafficVehicleTriangle& triangle =
+                    model.triangles()[triangle_index];
+                render::RenderPrimitive primitive{};
+                primitive.texture = {model.atlas_pixels(), model.atlas_width(),
+                                     model.atlas_height()};
+                primitive.color = triangle.color;
+                primitive.material = 0x7f00u + (agent->model %
+                                                kTrafficVehicleModelCapacity);
+                primitive.pass = render::RenderPass::Opaque;
+                bool visible = true;
+                float depth = 0.0f;
+                for (unsigned vertex = 0; vertex < 3; ++vertex) {
+                    const float local_x = triangle.position[vertex * 3u];
+                    const float local_y = triangle.position[vertex * 3u + 1u];
+                    const float local_z = triangle.position[vertex * 3u + 2u];
+                    float world[3] = {
+                        agent->vehicle.position.x + forward_x * local_x +
+                            side_x * local_y,
+                        agent->vehicle.position.y + forward_y * local_x +
+                            side_y * local_y,
+                        agent->vehicle.position.z + local_z};
+                    visible = visible && project_world_point(
+                        camera, world, primitive.vertices[vertex]);
+                    primitive.vertices[vertex].u = triangle.uv[vertex * 2u];
+                    primitive.vertices[vertex].v = triangle.uv[vertex * 2u + 1u];
+                    depth += primitive.vertices[vertex].depth;
+                }
+                if (!visible || !std::isfinite(depth)) {
+                    continue;
+                }
+                primitive.depth = depth / 3.0f;
+                batch[batch_count++] = primitive;
+            }
+            if (backend.submit_batch != nullptr && batch_count != 0) {
+                const std::size_t submitted = backend.submit_batch(
+                    backend.context, batch, batch_count);
+                drawn += submitted > batch_count ? batch_count : submitted;
+            } else {
+                for (std::size_t primitive_index = 0;
+                     primitive_index < batch_count; ++primitive_index) {
+                    const render::RenderPrimitive& primitive =
+                        batch[primitive_index];
+                    const bool touched = backend.submit != nullptr
+                        ? backend.submit(backend.context, primitive)
+                        : render::rasterize_triangle(
+                            target, primitive.vertices, primitive.color,
+                            primitive.texture);
+                    if (touched) {
+                        ++drawn;
+                    }
+                }
+            }
             continue;
         }
         const float forward_x = std::sin(agent->vehicle.yaw);

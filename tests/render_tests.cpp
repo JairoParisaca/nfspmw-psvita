@@ -10,6 +10,7 @@
 #include "nfsmw/drive/drive_runtime.hpp"
 #include "nfsmw/drive/traffic_graph.hpp"
 #include "nfsmw/drive/traffic_simulation.hpp"
+#include "nfsmw/drive/traffic_vehicle.hpp"
 #include "nfsmw/drive/vehicle_contact.hpp"
 #include "nfsmw/drive/vehicle_simulation.hpp"
 #include "nfsmw/world/tile_pack.hpp"
@@ -726,6 +727,52 @@ void test_race_route() {
     std::filesystem::remove_all(root);
 }
 
+void test_traffic_vehicle_pack() {
+    const std::filesystem::path root = test_work_root() / "traffic_vehicle";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    nfsmw::drive::TrafficVehicleTriangle source{};
+    source.position[0] = 1.0f;
+    source.position[4] = 1.0f;
+    source.position[8] = 1.0f;
+    source.uv[0] = 0.25f;
+    source.uv[3] = 0.5f;
+    source.uv[5] = 0.75f;
+    source.color = 0xff102030u;
+    {
+        std::ofstream mesh(root / "car.nfc", std::ios::binary);
+        mesh.write("NFCT", 4);
+        write_binary(mesh, static_cast<std::uint32_t>(1));
+        write_binary(mesh, static_cast<std::uint32_t>(1));
+        mesh.write(reinterpret_cast<const char*>(&source), sizeof(source));
+    }
+    std::vector<std::uint32_t> atlas(512u * 512u, 0xff405060u);
+    {
+        std::ofstream texture(root / "car.rgba", std::ios::binary);
+        texture.write(reinterpret_cast<const char*>(atlas.data()),
+                      static_cast<std::streamsize>(atlas.size() *
+                                                   sizeof(std::uint32_t)));
+    }
+    nfsmw::drive::TrafficVehicleTriangle storage[2]{};
+    std::vector<std::uint32_t> pixels(512u * 512u);
+    nfsmw::drive::TrafficVehiclePack pack(
+        storage, 2, pixels.data(), pixels.size());
+    assert(pack.load(root.string().c_str()));
+    assert(pack.loaded() && pack.triangle_count() == 1);
+    assert(pack.triangles()[0].color == source.color);
+    assert(pack.atlas_width() == 512u && pack.atlas_height() == 512u);
+
+    {
+        std::ofstream invalid(root / "car.nfc", std::ios::binary);
+        invalid.write("NFCT", 4);
+        write_binary(invalid, static_cast<std::uint32_t>(1));
+        write_binary(invalid, static_cast<std::uint32_t>(3));
+    }
+    pack.clear();
+    assert(!pack.load(root.string().c_str()));
+    std::filesystem::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -739,6 +786,7 @@ int main() {
     test_vehicle_simulation();
     test_vehicle_contact();
     test_race_route();
+    test_traffic_vehicle_pack();
 
     nfsmw::render::TriangleBudget budget(4);
     assert(budget.take_indices(15) == 4);

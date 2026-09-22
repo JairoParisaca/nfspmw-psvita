@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Build bounded textured traffic models from the original PC installation.
+
+The generated data is disposable and belongs under ``NFSMW_PORT_WORK_ROOT``.
+The source repository stores only this reader/converter; it never stores game
+assets.  The mesh format is deliberately small: NFCT triangles plus a raw
+RGBA atlas that the Vita renderer can upload without Pillow or a desktop
+image dependency.
+
+NFCT v1 records are ``<15fI``: three positions, three UV pairs and an RGBA
+vertex color.  NFAW v1 keeps wheel pivots/radius for the next vehicle physics
+pass.  The runtime may render a bounded prefix of the triangles while the
+whole pack remains available for a future GPU path.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+
+# Reuse the repository's stdlib-only TPK/JDLZ/HUFF reader.  This keeps all
+# compression code in one tested place and avoids installing Pillow.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from original_world_texture_pack import collect_bun, resize_nearest  # noqa: E402
+
+
+def chunks(data: bytes, begin: int = 0, end: int | None = None):
+    end = len(data) if end is None else end
+    cursor = begin
+    while cursor < end:
+        if cursor + 8 > end:
+            raise ValueError("short geometry chunk")
+        tag, size = struct.unpack_from("<II", data, cursor)
+        payload = cursor + 8
+        finish = payload + size
+        if finish > end:
+            raise ValueError("geometry chunk overflow")
+        yield tag, payload, finish
+        cursor = finish
+
+
+def leaves(data: bytes, begin: int, end: int):
+    for tag, start, finish in chunks(data, begin, end):
+        if tag == 0x80134100:
+            yield from leaves(data, start, finish)
+        else:
+            yield tag, start, finish
+
+
+def aligned(value: int, alignment: int) -> int:
+    return (value + alignment - 1) & ~(alignment - 1)
+
+
+def parse_solid(data: bytes, begin: int, end: int):
+    materials = []
+    buffers = []
+    index_start = index_end = None
+    name = ""
+    texture_ids: list[int] = []
+    for tag, start, finish in leaves(data, begin, end):
+        if tag == 0x134011:
+            start = aligned(start, 16)
+            if finish - start < 161 or data[start + 12] != 0x16:
+                raise ValueError("invalid geometry solid header")
+            name = data[start + 160:finish].split(b"\0", 1)[0].decode(
+                "ascii", "ignore")
+        elif tag == 0x134012:
+            texture_ids = [struct.unpack_from("<I", data, p)[0]
+                           for p in range(start, finish, 8)]
+        elif tag == 0x134B02:
+            start = aligned(start, 16)
+            if (finish - start) % 104:
+                raise ValueError("invalid material table")
+            stream = 0
+            last_effect = None
+            for p in range(start, finish, 104):
+                effect = struct.unpack_from("<I", data, p + 48)[0]
+                if last_effect is not None and effect != last_effect:
+                    stream += 1
+                vertex_count, triangle_count = struct.unpack_from(
+                    "<II", data, p + 60)
+                material_index = data[p + 24]
+                materials.append((stream, vertex_count, triangle_count,
+                                  material_index))
+                last_effect = effect
+        elif tag == 0x134B01:
+            buffers.append((aligned(start, 128), finish))
+        elif tag == 0x134B03:
+            index_start = aligned(start, 16)
+            index_end = finish
+    if not name or index_start is None or index_end is None:
+        return None
+
+    counts = [0] * len(buffers)
+    for stream, vertex_count, _, _ in materials:
+        if stream >= len(counts):
+            raise ValueError(f"{name}: vertex stream index")
+        counts[stream] += vertex_count
+    vertices = []
+    uvs = []
+    for (start, finish), count in zip(buffers, counts):
+        if not count or (finish - start) % count:
+            raise ValueError(f"{name}: vertex stride")
+        stride = (finish - start) // count
+        if stride not in (24, 36, 44, 60):
+            raise ValueError(f"{name}: unsupported vertex stride {stride}")
+        positions = [struct.unpack_from("<3f", data, start + i * stride)
+                     for i in range(count)]
+        if not all(math.isfinite(v) and abs(v) < 100000
+                   for point in positions for v in point):
+            raise ValueError(f"{name}: invalid vertex")
+        uv_offset = 28 if stride >= 36 else 16
+        uv_points = [struct.unpack_from("<2f", data,
+                                        start + i * stride + uv_offset)
+                     for i in range(count)]
+        vertices.append(positions)
+        uvs.append(uv_points)
+
+    triangles = []
+    triangle_uvs = []
+    triangle_materials = []
+    cursor = index_start
+    for stream, vertex_count, triangle_count, material_index in materials:
+        byte_count = triangle_count * 6
+        if cursor + byte_count > index_end:
+            raise ValueError(f"{name}: index overflow")
+        for p in range(cursor, cursor + byte_count, 6):
+            indices = struct.unpack_from("<3H", data, p)
+            if max(indices) >= len(vertices[stream]):
+                raise ValueError(f"{name}: vertex index")
+            triangles.append(tuple(vertices[stream][i] for i in indices))
+            triangle_uvs.append(tuple(uvs[stream][i] for i in indices))
+            triangle_materials.append(
+                texture_ids[material_index] if material_index < len(texture_ids)
+                else 0)
+        cursor += byte_count
+    return {"name": name, "triangles": triangles, "uvs": triangle_uvs,
+            "texture_ids": triangle_materials}
+
+
+def objects(data: bytes):
+    result = []
+    def walk(begin: int, end: int):
+        for tag, start, finish in chunks(data, begin, end):
+            if tag == 0x80134010:
+                value = parse_solid(data, start, finish)
+                if value is not None:
+                    result.append(value)
+            elif tag in (0x80134000, 0x80134001):
+                walk(start, finish)
+    walk(0, len(data))
+    return result
+
+
+def hash_name(name: str) -> int:
+    value = 0xFFFFFFFF
+    for byte in name.encode("ascii"):
+        value = (value * 33 + byte) & 0xFFFFFFFF
+    return value
+
+
+def load_textures(game: Path, model_root: Path, wanted: set[int]):
+    found = {}
+    candidates = [model_root / "TEXTURES.BIN", game / "CARS" / "TEXTURES.BIN",
+                  game / "GLOBAL" / "GLOBALA.BUN",
+                  game / "GLOBAL" / "GLOBALB.BUN",
+                  game / "GLOBAL" / "GlobalB.lzc"]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        rows, _, _ = collect_bun(path, wanted - set(found))
+        found.update(rows)
+        if found.keys() >= wanted:
+            break
+    return found
+
+
+def resize_rgba(image: bytes, width: int, height: int, size: int = 124):
+    return resize_nearest(image, width, height, size, size)
+
+
+def build_model(game: Path, output: Path, model: str, lod: str = "C"):
+    root = game / "CARS" / model
+    geometry_path = root / "GEOMETRY.BIN"
+    if not geometry_path.is_file():
+        raise FileNotFoundError(geometry_path)
+    all_objects = objects(geometry_path.read_bytes())
+    names = {f"{model}_BASE_{lod}", f"{model}_KIT00_BODY_{lod}",
+             f"{model}_KIT00_FRONT_WINDOW_{lod}"}
+    selected = [item for item in all_objects if item["name"] in names]
+    wheel_name = f"{model}_KIT00_FRONT_TIRE_{lod}"
+    wheel = next((item for item in all_objects if item["name"] == wheel_name), None)
+    if not selected or wheel is None:
+        raise ValueError(f"{model}: selected geometry or wheel is missing")
+    wanted = {key for item in selected + [wheel]
+              for key in item["texture_ids"] if key != 0}
+    wanted.add(hash_name("WINDOW_FRONT"))
+    textures = load_textures(game, root, wanted)
+    remap = {hash_name(name): hash_name("WINDOW_FRONT") for name in (
+        "WINDOW_LEFT_FRONT", "WINDOW_LEFT_REAR", "WINDOW_RIGHT_FRONT",
+        "WINDOW_RIGHT_REAR")}
+    used = sorted({remap.get(key, key) for key in wanted})
+    missing = [f"0x{key:08x}" for key in used if key not in textures]
+    if missing:
+        raise ValueError(f"{model}: unresolved traffic materials {missing}")
+    atlas_size = 512
+    slot_size = 124
+    atlas = bytearray(atlas_size * atlas_size * 4)
+    slots = {}
+    for index, key in enumerate(used):
+        if index >= 16:
+            raise ValueError(f"{model}: traffic atlas exceeds 16 materials")
+        row, column = divmod(index, 4)
+        x, y = column * 128 + 2, row * 128 + 2
+        record = textures[key]
+        pixels = resize_rgba(record["pixels"], record["width"], record["height"],
+                             slot_size)
+        if "WINDOW" in record["name"]:
+            for p in range(3, len(pixels), 4):
+                pixels = pixels[:p] + b"\xff" + pixels[p + 1:]
+        for source_y in range(slot_size):
+            source = source_y * slot_size * 4
+            destination = ((y + source_y) * atlas_size + x) * 4
+            atlas[destination:destination + slot_size * 4] = \
+                pixels[source:source + slot_size * 4]
+        slots[key] = (x, y)
+
+    triangles = []
+    wheel_y = [point[1] for tri in wheel["triangles"] for point in tri]
+    wheel_y_sum = min(wheel_y) + max(wheel_y)
+    def add(item, part=0, offset=(0.0, 0.0, 0.0), mirror=False):
+        for tri, uv, key in zip(item["triangles"], item["uvs"],
+                                item["texture_ids"]):
+            key = remap.get(key, key)
+            if key not in slots:
+                continue
+            atlas_x, atlas_y = slots[key]
+            packed = []
+            for px, py, pz in tri:
+                if part:
+                    py = wheel_y_sum - py
+                if mirror:
+                    py = -py
+                # Original vehicle convention: original Y is forward. Rotate
+                # into the runtime's XY ground plane and keep Z vertical.
+                packed.extend((-py + offset[0], px + offset[1],
+                               pz + offset[2] + 0.07))
+            mapped = []
+            for u, v in uv:
+                if not math.isfinite(u + v) or abs(u) > 8 or abs(v) > 8:
+                    raise ValueError(f"{model}: invalid UV")
+                mapped.extend(((atlas_x + max(0.0, min(1.0, u)) * 123.0 + .5)
+                               / atlas_size,
+                               (atlas_y + max(0.0, min(1.0, v)) * 123.0 + .5)
+                               / atlas_size))
+            triangles.append((*packed, *mapped, 0xFFFFFFFF))
+
+    for item in selected:
+        add(item)
+    # Four wheel instances preserve the same bounded layout used by Karl's
+    # traffic preparation, while the runtime can ignore pivots until wheel
+    # animation is enabled.
+    pivots = []
+    for axle, y in enumerate((1.35, -1.35)):
+        for side, x in enumerate((.72, -.72)):
+            offset = (y, x, .29)
+            pivots.extend((-x, y, .36))
+            add(wheel, 1 + axle * 2 + side, offset, side == 1)
+    if len(triangles) > 6000:
+        raise ValueError(f"{model}: traffic triangle budget exceeded")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "car.nfc").open("wb") as file:
+        file.write(struct.pack("<4sII", b"NFCT", 1, len(triangles)))
+        for triangle in triangles:
+            file.write(struct.pack("<15fI", *triangle))
+    radius = max(math.hypot(point[0], point[2])
+                 for tri in wheel["triangles"] for point in tri)
+    with (output / "car.nfa").open("wb") as file:
+        file.write(struct.pack("<4sII15f", b"NFAW", 1, len(triangles),
+                               *pivots, radius, 0.0, 0.0))
+        file.write(bytes([0] * len(triangles)))
+    (output / "car.rgba").write_bytes(atlas)
+    report = {"schema": "nfsmw-traffic-model/v1", "source": model,
+              "lod": lod, "triangles": len(triangles), "materials": len(used),
+              "atlas": [atlas_size, atlas_size], "wheel_radius": radius,
+              "limitations": ["opaque glass approximation",
+                              "wheel animation metadata reserved",
+                              "original traffic lights/material switching pending"]}
+    (output / "car.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("game", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--models", nargs="+", default=["TRAF4DSEDA", "TRAFTAXI"])
+    parser.add_argument("--lod", choices=("A", "B", "C", "D", "E"), default="C")
+    args = parser.parse_args()
+    for model in args.models:
+        build_model(args.game, args.output / model, model, args.lod)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

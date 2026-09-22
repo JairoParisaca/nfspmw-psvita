@@ -150,10 +150,14 @@ presupuesto de memoria por tile separado para Vita3K.
 - `app/drive_hud` ya muestra velocidad, nitro, tráfico, progreso y mini mapa
   con primitivas acotadas del framebuffer; queda sustituirlas por las
   texturas/FNTF originales y añadir la navegación de gates de eventos.
+- `tools/original_traffic_pack.py` convierte la geometría y texturas de
+  `CARS/TRAF4DSEDA` y `CARS/TRAFTAXI` de la instalación PC en NFCT/NFAW y
+  atlas RGBA desechables. `DriveScreen` carga ambos modelos con memoria fija y
+  conserva el billboard cuando el pack no está disponible.
 - Resolver las rutas de eventos originales con el mismo ciclo de actualización
   fijo.
-- Añadir colisiones visuales y tráfico renderizado de forma incremental,
-  manteniendo pruebas host para cada frontera.
+- Añadir luces de freno, animación de ruedas y colisiones visuales al tráfico
+  NFCT, manteniendo pruebas host para cada frontera.
 
 ### 6. Validación de Vita3K
 

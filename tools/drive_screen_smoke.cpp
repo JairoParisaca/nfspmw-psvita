@@ -3,7 +3,22 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstddef>
+#include <cstring>
 #include <vector>
+
+namespace {
+
+bool looks_like_resource(const char* path, const char* suffix) {
+    if (path == nullptr || suffix == nullptr) {
+        return false;
+    }
+    const std::size_t path_length = std::strlen(path);
+    const std::size_t suffix_length = std::strlen(suffix);
+    return path_length >= suffix_length &&
+           std::strcmp(path + path_length - suffix_length, suffix) == 0;
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2 || argc > 5) {
@@ -15,10 +30,26 @@ int main(int argc, char** argv) {
     constexpr unsigned width = 960;
     constexpr unsigned height = 544;
     std::vector<std::uint32_t> pixels(width * height);
+    const char* texture_root = nullptr;
+    const char* traffic_path = nullptr;
+    const char* race_path = nullptr;
+    if (argc == 3) {
+        texture_root = argv[2];
+    } else if (argc == 4 && looks_like_resource(argv[2], "traffic.nft")) {
+        // A non-textured pipeline cannot pass an empty positional texture
+        // argument reliably through every shell. Accept root, NFTR, NFR1.
+        traffic_path = argv[2];
+        race_path = argv[3];
+    } else if (argc == 4) {
+        texture_root = argv[2];
+        traffic_path = argv[3];
+    } else if (argc == 5) {
+        texture_root = argv[2];
+        traffic_path = argv[3];
+        race_path = argv[4];
+    }
     nfsmw::app::DriveScreen screen(pixels.data(), width, height, width);
-    if (!screen.open_at(argv[1], argc >= 3 ? argv[2] : nullptr,
-                        argc >= 4 ? argv[3] : nullptr,
-                        argc == 5 ? argv[4] : nullptr)) {
+    if (!screen.open_at(argv[1], texture_root, traffic_path, race_path)) {
         std::fprintf(stderr, "drive screen open failed\n");
         return 1;
     }

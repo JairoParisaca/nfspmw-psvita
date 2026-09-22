@@ -1,0 +1,133 @@
+#include "nfsmw/drive/traffic_vehicle.hpp"
+
+#include "nfsmw/platform/file.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+namespace nfsmw::drive {
+namespace {
+
+bool join_path(const char* directory, const char* name, char* output,
+               std::size_t capacity) {
+    if (directory == nullptr || name == nullptr || output == nullptr ||
+        capacity == 0) {
+        return false;
+    }
+    const int written = std::snprintf(output, capacity, "%s/%s", directory,
+                                      name);
+    return written > 0 && static_cast<std::size_t>(written) < capacity;
+}
+
+bool read_file(const char* path, void* output, std::size_t capacity,
+               std::size_t& bytes_read) {
+    bytes_read = 0;
+    if (path == nullptr || output == nullptr || capacity == 0) {
+        return false;
+    }
+    const platform::FileHandle file = platform::open_file(
+        path, platform::ReadOnly, 0);
+    if (file < 0) {
+        return false;
+    }
+    const std::int64_t end = platform::seek_file(file, 0, platform::SeekEnd);
+    if (end <= 0 || static_cast<std::uint64_t>(end) > capacity ||
+        platform::seek_file(file, 0, platform::SeekSet) < 0) {
+        platform::close_file(file);
+        return false;
+    }
+    const std::size_t expected = static_cast<std::size_t>(end);
+    auto* destination = static_cast<std::uint8_t*>(output);
+    while (bytes_read < expected) {
+        const unsigned request = static_cast<unsigned>(
+            expected - bytes_read > 0x400000u ? 0x400000u :
+                                                 expected - bytes_read);
+        const int count = platform::read_file(file, destination + bytes_read,
+                                               request);
+        if (count <= 0) {
+            platform::close_file(file);
+            return false;
+        }
+        bytes_read += static_cast<std::size_t>(count);
+    }
+    platform::close_file(file);
+    return bytes_read == expected;
+}
+
+std::uint32_t read_u32(const std::uint8_t* bytes) {
+    return static_cast<std::uint32_t>(bytes[0]) |
+           (static_cast<std::uint32_t>(bytes[1]) << 8u) |
+           (static_cast<std::uint32_t>(bytes[2]) << 16u) |
+           (static_cast<std::uint32_t>(bytes[3]) << 24u);
+}
+
+} // namespace
+
+TrafficVehiclePack::TrafficVehiclePack(
+    TrafficVehicleTriangle* triangles, std::size_t triangle_capacity,
+    std::uint32_t* atlas_pixels, std::size_t atlas_pixel_capacity)
+    : triangles_(triangles), triangle_capacity_(triangle_capacity),
+      atlas_pixels_(atlas_pixels), atlas_pixel_capacity_(atlas_pixel_capacity) {}
+
+void TrafficVehiclePack::clear() {
+    loaded_ = false;
+    triangle_count_ = 0;
+    atlas_width_ = 0;
+    atlas_height_ = 0;
+}
+
+bool TrafficVehiclePack::load(const char* model_directory) {
+    clear();
+    if (triangles_ == nullptr || atlas_pixels_ == nullptr ||
+        triangle_capacity_ == 0 || atlas_pixel_capacity_ == 0) {
+        return false;
+    }
+    char mesh_path[320]{};
+    char atlas_path[320]{};
+    if (!join_path(model_directory, "car.nfc", mesh_path,
+                   sizeof(mesh_path)) ||
+        !join_path(model_directory, "car.rgba", atlas_path,
+                   sizeof(atlas_path))) {
+        return false;
+    }
+    // The fixed cap keeps corrupt generated files from consuming the Vita
+    // data segment. One NFCT record is always 64 bytes.
+    constexpr std::size_t kHeader = 12;
+    constexpr std::size_t kMaxBytes = kHeader + 64u * 6000u;
+    alignas(16) static std::uint8_t mesh_bytes[kMaxBytes];
+    std::size_t mesh_size = 0;
+    if (!read_file(mesh_path, mesh_bytes, sizeof(mesh_bytes), mesh_size) ||
+        mesh_size < kHeader || std::memcmp(mesh_bytes, "NFCT", 4) != 0 ||
+        read_u32(mesh_bytes + 4) != 1u) {
+        return false;
+    }
+    const std::uint32_t count = read_u32(mesh_bytes + 8);
+    if (count == 0 || count > triangle_capacity_ ||
+        mesh_size != kHeader + static_cast<std::size_t>(count) * 64u) {
+        return false;
+    }
+    std::memcpy(triangles_, mesh_bytes + kHeader,
+                static_cast<std::size_t>(count) * 64u);
+
+    constexpr unsigned kAtlasWidth = 512;
+    constexpr unsigned kAtlasHeight = 512;
+    constexpr std::size_t kAtlasPixels =
+        static_cast<std::size_t>(kAtlasWidth) * kAtlasHeight;
+    if (atlas_pixel_capacity_ < kAtlasPixels) {
+        clear();
+        return false;
+    }
+    std::size_t atlas_size = 0;
+    if (!read_file(atlas_path, atlas_pixels_, kAtlasPixels * 4u, atlas_size) ||
+        atlas_size != kAtlasPixels * 4u) {
+        clear();
+        return false;
+    }
+    triangle_count_ = count;
+    atlas_width_ = kAtlasWidth;
+    atlas_height_ = kAtlasHeight;
+    loaded_ = true;
+    return true;
+}
+
+} // namespace nfsmw::drive

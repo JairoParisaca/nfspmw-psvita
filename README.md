@@ -181,6 +181,11 @@ callback de materiales.
 `app/drive_hud` dibuja velocidad, nitro, tráfico, progreso de carrera y un
 mini mapa acotado; la capa no conoce vita2d y puede cambiarse por las texturas
 FNTF/HUD originales cuando se conecte el backend de Vita.
+`tools/original_traffic_pack.py` convierte dos vehículos de tráfico de la
+instalación PC (`TRAF4DSEDA` y `TRAFTAXI`) a `NFCT`/`NFAW` y un atlas `RGBA8`
+de 512×512. El pipeline los deja en `WORLD/TRAFFIC` dentro de
+`NFSMW_PORT_WORK_ROOT`; `DriveScreen` los carga con pools fijos y usa el
+billboard existente si el pack opcional falta.
 
 `nfsmw_tpk_probe` empieza a interpretar los recursos clasificados como
 `.TPK`, `TEXTURES.BIN` o `VINYLS.BIN`. Lee el recurso por ventanas y reconoce
@@ -205,6 +210,13 @@ permite cargar cada tabla sin copiar `GEOMETRY.BIN` completo.
 Esto es deliberadamente anterior al renderizador: la Vita no puede ejecutar el
 PE32/D3D9 original, por lo que el port necesita un cargador y una representación
 propia de recursos antes de implementar mundo, vehículos o persecuciones.
+
+El pipeline completo también genera tráfico y una ruta reproducible. La orden
+`tools\build_world_pipeline.ps1 -Textured -MaxInstances 64` ejecuta nueve
+etapas: índice, exportación, atlas mundial, validación, NFTR, NFR1, modelos
+NFCT, smoke del mundo y smoke de Quick Race. Todos los resultados grandes se
+guardan bajo `NFSMW_PORT_WORK_ROOT`; el repositorio conserva únicamente los
+lectores y convertidores.
 
 ## Compilar en Windows sin dejar basura fuera del proyecto
 
@@ -596,7 +608,9 @@ copia `textures.nfi`, `textures.nft` y sus manifiestos a
 `$PACKAGE_ROOT/nfsmw/WORLD/TEXTURES/`; el runtime Vita podrá abrir ambos
 recursos desde la misma raíz. Si el pack contiene `traffic.nft`, también lo
 copia a `WORLD/`. Si contiene `first.nfr`, copia también la ruta de carrera;
-`DriveScreen` activa tráfico y carrera derivados de las carreteras.
+si contiene `TRAFFIC`, copia sus modelos `NFCT/NFAW` y atlas RGBA; `DriveScreen`
+activa tráfico y carrera derivados de las carreteras y dibuja los modelos
+originales cuando están disponibles.
 
 El paso de carretera se puede ejecutar de forma independiente sobre un pack
 ya exportado:
